@@ -3,7 +3,7 @@ import { createClient } from 'redis'
 import { randomUUID } from 'node:crypto'
 
 export async function hub(server, db, redisUrl) {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: { serverNoContextTakeover: true, clientNoContextTakeover: true, threshold: 1024, zlibDeflateOptions: { level: 1 } } })
   const origin = randomUUID(),
     channel = 'krikbuzz:demo'
   let pub,

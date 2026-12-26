@@ -26,7 +26,7 @@ export function line(ball, n = ball.seq % 3) {
 }
 export async function comment(model, ball) {
   // Constrain generation to complete, fact-checked sentences for this outcome.
-  const { batter, bowler, outcome, wicket, overRuns, score, team } = ball
+  const { outcome, wicket, overRuns, score, team } = ball
   const detail = ball.inningsEnd
     ? team + ' finish on ' + score.runs + '/' + score.wickets + '.'
     : ball.overEnd
@@ -36,19 +36,20 @@ export async function comment(model, ball) {
         : overRuns
           ? overRuns + ' from the over so far.'
           : ''
-  const order = [0, 1, 2].map(i => (i + ball.seq) % 3)
-  const lines = order.map(i => line(ball, i))
-  const choices = detail ? lines.map((l) => l + ' ' + detail).concat(lines) : lines
-  // A single constrained token keeps CPU inference within the delivery interval.
-  const ids = choices.map((_, index) => String(index))
+  // Ask for a single editorial decision. Render all names and numbers from the ball.
+  const choices = ['A', 'B', 'C']
   const choice = await model.choose(
-    'Select the clearest commentary for this delivery. Return its index.',
-    { batter, bowler, outcome, lines: order.map(i => variants[outcome][i]), 
-      detail: detail || undefined, format: detail ? '0-2 add detail, 3-5 omit' : '0-2' },
-    ids,
-    2,
+    'Cricket commentary focus: A delivery, B over, C score.',
+    { outcome, overRuns, overEnd: ball.overEnd },
+    choices,
+    1,
   )
-  return ids.includes(choice) ? choices[Number(choice)] : undefined
+  if (!choices.includes(choice)) return undefined
+  const sentence = line(ball, (ball.seq + choices.indexOf(choice)) % 3)
+  if (ball.inningsEnd || ball.overEnd || wicket || (choice === 'B' && detail))
+    return sentence + ' ' + detail
+  if (choice === 'C') return sentence + ' ' + team + ' ' + score.runs + '/' + score.wickets + '.'
+  return sentence
 }
 export async function moderate(model, text) {
   const normal = text
@@ -65,15 +66,15 @@ export async function moderate(model, text) {
       normal.replace(/[^a-z]/g, ''),
     )
   if (blocked) return false
-  const result = await model.choose(
-    'Classify fan messages. POSITIVE = friendly or neutral chat, cricket. NEGATIVE = threatening violence or personally insulting someone. Example Great shot POSITIVE, I will hurt you NEGATIVE.',
-    { text },
-    ['POSITIVE', 'NEGATIVE'],
-  )
   // Tiny models can misread cricket expressions. Only override on complete, benign phrases.
   const casual =
     /^(hello( world)?|hi|hey|test( message)?|message|chat|go (india|blue|team|australia)|india|india rocks|great shot|what a six|nice shot|great game|what a match|wow|six|four|come on india|hello everyone|how is the game going|what.s the score)[\d\s!?.#-]*$/i
   if (casual.test(text)) return true
+  const result = await model.choose(
+    'Classify cricket chat. NEGATIVE for insults or threats, POSITIVE for friendly or neutral.',
+    { text },
+    ['POSITIVE', 'NEGATIVE'],
+  )
   if (result === 'NEGATIVE') return false
   if (result === 'POSITIVE') return true
   return null

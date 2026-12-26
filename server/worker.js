@@ -2,7 +2,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { getLlama, LlamaChatSession } from 'node-llama-cpp'
 const llama = await getLlama({ gpu: false, build: 'never' })
 const model = await llama.loadModel({ modelPath: workerData })
-const context = await model.createContext({ contextSize: 1024, threads: 3 })
+const context = await model.createContext({ contextSize: 1024, threads: process.env.RAILWAY_ENVIRONMENT_ID ? 1 : 3 })
 const contextSequence = context.getSequence()
 let queue = Promise.resolve()
 parentPort.on('message', (job) => {
