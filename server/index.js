@@ -102,7 +102,7 @@ export async function start(env = process.env) {
     return ball
   }
   const timer = env.PAUSE === '1' ? null : setInterval(() => tick(false), 125)
-  if (env.TRUST_PROXY === '1') app.set('trust proxy', 1)
+  if (env.TRUST_PROXY === '1' || env.RAILWAY_ENVIRONMENT_ID) app.set('trust proxy', 1)
   app.use(
     helmet({
       strictTransportSecurity: false,
@@ -124,6 +124,7 @@ export async function start(env = process.env) {
   }
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store')
+    res.set('X-Server-Time', String(Date.now()))
     req.body ??= {}
     const token = req.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
     if (token)

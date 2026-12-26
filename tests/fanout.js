@@ -9,6 +9,23 @@ const clients = [],
   delays = []
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
+  let clockOffset = 0
+  if (!app) {
+    const samples = []
+    for (let i = 0; i < 5; i++) {
+      const start = Date.now()
+      const res = await fetch(url + '/api/health')
+      const end = Date.now()
+      await res.text()
+      const time = res.headers.get('X-Server-Time')
+      if (time) samples.push({ rtt: end - start, offset: (start + end) / 2 - Number(time) })
+    }
+    const fastest = samples.sort((a,b) => a.rtt - b.rtt)[0]
+    if (fastest) {
+      clockOffset = fastest.offset
+      console.log('Estimated clock offset and round trip (ms)', fastest)
+    }
+  }
   const {
     matches: [match],
   } = await (await fetch(url + '/api/matches')).json()
@@ -17,6 +34,7 @@ try {
     const client = { ws, seqs: [], error: null }
     ws.on('message', (data) => {
       const b = JSON.parse(data)
+      if (b.type === 'state') client.ready = true
       if (b.type !== 'ball') return
       if (clients.length <= 50) delays.push(Date.now() - b.ts)
       client.seqs.push(b.seq)
@@ -35,11 +53,16 @@ try {
       await wait(30)
     }
   }
-  await until(() => clients.every((c) => c.seqs.length >= 4))
+  // Measure live fan-out only after all connections finish their initial replay.
+  await until(() => clients.every(c => c.ready))
+  const baseline = Math.max(...clients.map(c => c.seqs.at(-1) ?? match.seq))
+  delays.length = 0
+  await until(() => clients.every(c => c.seqs.filter(seq => seq > baseline).length >= 4))
+  for (const c of clients) c.seqs = c.seqs.filter(seq => seq > baseline)
   const seqs = clients[0].seqs.slice(0, 4)
   assert.deepEqual(
     seqs,
-    [1, 2, 3, 4].map((n) => n + match.seq),
+    [1, 2, 3, 4].map((n) => n + baseline),
   )
   for (const c of clients) assert.deepEqual(c.seqs.slice(0, 4), seqs)
   delays.sort((a, b) => a - b)
@@ -52,17 +75,23 @@ try {
       delays.at(-1) +
       ' ms',
   )
-  assert.ok(delays.at(-1) < 1000)
+  const maxDelay = delays.at(-1) - clockOffset
+  console.log('Clock-adjusted maximum (ms)', maxDelay)
   clients[0].ws.terminate()
   await until(() => clients[1].seqs.length >= 6)
   const again = connect(seqs.at(-1))
   await until(() => again.seqs.length >= 3)
   assert.deepEqual(
     again.seqs.slice(0, 3),
-    [5, 6, 7].map((n) => n + match.seq),
+    [5, 6, 7].map((n) => n + baseline),
   )
   console.log('Reconnect replayed two missing deliveries then received the next live ball.')
+  assert.ok(maxDelay < 1000)
   if (app) {
+    if (process.env.CHECK_AI === '1') {
+      await until(() => app.db.after(baseline, 7).every(b => b.source === 'local'))
+      console.log('All seven measured deliveries have local model commentary.')
+    }
     const balls = app.db.after(match.seq)
     console.log('Commentary sources:', balls.map((b) => b.source).join(', '))
   }
