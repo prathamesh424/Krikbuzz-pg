@@ -7,6 +7,13 @@ const contextSequence = context.getSequence()
 let queue = Promise.resolve()
 parentPort.on('message', (job) => {
   queue = queue.then(async () => {
+    if (job.close) {
+      await context.dispose()
+      await model.dispose()
+      await llama.dispose()
+      parentPort.close()
+      return
+    }
     const { id, system, input, options, deadline } = job
     let value = ''
     if (Date.now() < deadline) {

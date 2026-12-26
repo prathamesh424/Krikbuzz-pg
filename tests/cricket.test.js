@@ -75,3 +75,16 @@ test('Untrusted model text cannot become a statistic, and unknowns are refused',
   assert.equal(await moderate(model, 'you idiot'), false)
   assert.equal(await moderate(model, 'Great shot!'), true)
 })
+
+test('Off-topic scores and uncertain moderation stay out of the live feed', async () => {
+  const model = { choose: async () => '' }
+  const s = initial()
+  const b = deliver(s, 'W')
+  for (const q of ['What is the score in hockey?', 'Who is the top scorer in Brazil?', 'What is the credit score?'])
+    assert.equal(await answer(model, s, b, q), refusal)
+  assert.match(await answer(model, s, b, 'Who is the best bowler for Australia?'), /Hazlewood/)
+  assert.equal(await moderate(model, 'An unclassified message'), null)
+  assert.equal(await moderate(model, 'you i.d.i.o.t'), false)
+  assert.equal(await moderate(model, 'hello'), true)
+  assert.equal(await moderate({ choose: async () => 'NEGATIVE' }, 'a hostile comment'), false)
+})

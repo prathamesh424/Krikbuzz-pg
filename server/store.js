@@ -13,6 +13,7 @@ export function store(path, interval) {
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,user INTEGER REFERENCES users,expires INTEGER);
     CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY,json TEXT,ts INTEGER);
     CREATE TABLE IF NOT EXISTS balls(seq INTEGER PRIMARY KEY,json TEXT);
+    CREATE INDEX IF NOT EXISTS pending_commentary ON balls(seq) WHERE json_extract(json,'$.source')='rules';
     CREATE TABLE IF NOT EXISTS predictions(
       user INTEGER REFERENCES users,cycle INTEGER,innings INTEGER,num INTEGER,bucket TEXT,points INTEGER,
       PRIMARY KEY(user,cycle,innings,num));

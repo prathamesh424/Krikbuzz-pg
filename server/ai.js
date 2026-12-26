@@ -26,7 +26,7 @@ export function line(ball, n = ball.seq % 3) {
 }
 export async function comment(model, ball) {
   // Constrain generation to complete, fact-checked sentences for this outcome.
-  const { batter, bowler, runs, outcome, wicket, overRuns, score, team } = ball
+  const { batter, bowler, outcome, wicket, overRuns, score, team } = ball
   const detail = ball.inningsEnd
     ? team + ' finish on ' + score.runs + '/' + score.wickets + '.'
     : ball.overEnd
@@ -36,19 +36,24 @@ export async function comment(model, ball) {
         : overRuns
           ? overRuns + ' from the over so far.'
           : ''
-  const lines = [0, 1, 2].map((i) => line(ball, (i + ball.seq) % 3))
+  const order = [0, 1, 2].map(i => (i + ball.seq) % 3)
+  const lines = order.map(i => line(ball, i))
   const choices = detail ? lines.map((l) => l + ' ' + detail).concat(lines) : lines
+  // A single constrained token keeps CPU inference within the delivery interval.
+  const ids = choices.map((_, index) => String(index))
   const choice = await model.choose(
-    'Write one accurate line of cricket commentary. Use only the delivery facts.',
-    { batter, bowler, runs, outcome, wicket, overRuns, score, team },
-    choices,
-    48,
+    'Select the clearest commentary for this delivery. Return its index.',
+    { batter, bowler, outcome, lines: order.map(i => variants[outcome][i]), 
+      detail: detail || undefined, format: detail ? '0-2 add detail, 3-5 omit' : '0-2' },
+    ids,
+    2,
   )
-  return choices.includes(choice) ? choice : undefined
+  return ids.includes(choice) ? choices[Number(choice)] : undefined
 }
 export async function moderate(model, text) {
   const normal = text
     .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .toLowerCase()
     .replace(/[0134@$!]/g, (ch) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', '@': 'a', $: 's', '!': 'i' })[ch])
   const bad =
@@ -56,7 +61,7 @@ export async function moderate(model, text) {
   const blocked =
     bad.test(normal) ||
     bad.test(text) ||
-    /fuck|bitch|asshole|killyourself|fckyou|hurt(you|him|her)|youaretrash|yousuck/.test(
+    /fuck|bitch|asshole|youidiot|youdeservetodie|killyourself|iwillkill|goanddie|madarchod|bhenchod|chutiya|fckyou|hurt(you|him|her)|youaretrash|yousuck/.test(
       normal.replace(/[^a-z]/g, ''),
     )
   if (blocked) return false
@@ -68,7 +73,10 @@ export async function moderate(model, text) {
   // Tiny models can misread cricket expressions. Only override on complete, benign phrases.
   const casual =
     /^(hello( world)?|hi|hey|test( message)?|message|chat|go (india|blue|team|australia)|india|india rocks|great shot|what a six|nice shot|great game|what a match|wow|six|four|come on india|hello everyone|how is the game going|what.s the score)[\d\s!?.#-]*$/i
-  return result !== 'NEGATIVE' || casual.test(text)
+  if (casual.test(text)) return true
+  if (result === 'NEGATIVE') return false
+  if (result === 'POSITIVE') return true
+  return null
 }
 const best = (rows, field) => rows.reduce((a, b) => (b[field] > a[field] ? b : a))
 export async function highlights(model, c) {
@@ -101,15 +109,31 @@ export async function answer(model, s, last, question) {
   )
     return refusal
   const c = s.cards.at(-1)
+  // A generic word like "score" alone cannot establish the subject of a question.
+  const vocabulary = new Set((
+    'a an the this that in on at to for of by with from and are is was has have had did do does ' +
+    'what whats who whos which how many much can you tell me show give please now right so far ' +
+    'live cricket match game today current currently latest last team teams both overall innings ' +
+    'india indian ind australia australian aus top highest leading run runs scorer scoring getter ' +
+    'most score scored batsman batter batters batting bat best bowler wickets wicket taker taken ' +
+    'took target need needed required win rate crr runrate ball balls delivery happened crease ' +
+    'strike sixes fours boundaries hit overs total status scorecard made get got'
+  ).split(' '))
+  for (const card of s.cards)
+    for (const player of [...card.batters, ...card.bowlers])
+      for (const name of player.name.toLowerCase().split(' ')) vocabulary.add(name)
+  if (q.split(/\s+/).some(word => !vocabulary.has(word))) return refusal
   const scope = /\b(india|indian|ind)\b/.test(q)
     ? s.cards[0]
     : /\b(australia|australian|aus)\b/.test(q)
       ? s.cards[1]
       : null
-  if (!scope && /\b(australia|australian|aus)\b/.test(q)) return 'Australia have yet to bat.'
+  const askingAboutBowling = /most wickets|best bowler|leading wicket taker|top bowler/.test(q)
+  if (!scope && !askingAboutBowling && /\b(australia|australian|aus)\b/.test(q)) return 'Australia have yet to bat.'
   const cards = scope ? [scope] : s.cards
   const bats = cards.flatMap((c) => c.batters).filter((b) => b.balls)
-  const bowl = cards.flatMap((c) => c.bowlers).filter((b) => b.balls)
+  const bowlingCards = scope ? s.cards.filter(x => x !== scope) : s.cards
+  const bowl = bowlingCards.flatMap((c) => c.bowlers).filter((b) => b.balls)
   const card = scope || c
   const target = s.cards[0].runs + 1
   const handlers = {

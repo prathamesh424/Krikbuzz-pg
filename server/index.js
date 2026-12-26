@@ -55,6 +55,29 @@ export async function start(env = process.env) {
       }
     }
   }
+  const pending = new Set()
+  async function enrich(ball) {
+    if (pending.has(ball.seq) || model.mode === 'rules') return
+    pending.add(ball.seq)
+    try {
+      const commentary = await comment(model, ball)
+      if (!commentary) return
+      const source = model.mode
+      const update = run(
+        "UPDATE balls SET json=? WHERE seq=? AND json_extract(json,'$.source')='rules'",
+        JSON.stringify({ ...ball, commentary, source }), ball.seq,
+      )
+      if (update.changes) publish({ type: 'commentary', seq: ball.seq, commentary, source })
+    } finally {
+      pending.delete(ball.seq)
+    }
+  }
+  // Recover warm-up, overload and restart gaps from disk, one job at a time.
+  const recovery = setInterval(() => {
+    if (pending.size || model.mode === 'rules') return
+    const row = get("SELECT json FROM balls WHERE json_extract(json,'$.source')='rules' ORDER BY seq DESC LIMIT 1")
+    if (row) background(enrich(JSON.parse(row.json)))
+  }, 1200)
   function tick(force) {
     const delivery = db.tick(force)
     if (!delivery) return
@@ -63,17 +86,7 @@ export async function start(env = process.env) {
     if (ball.overEnd || ball.inningsEnd)
       publish({ type: 'leaderboard', settled: true, leaderboard: board() })
     if (ball.wicket) background(push(ball))
-    background(
-      comment(model, ball).then((commentary) => {
-        if (!commentary) return
-        run(
-          'UPDATE balls SET json=? WHERE seq=?',
-          JSON.stringify({ ...ball, commentary, source: model.mode }),
-          ball.seq,
-        )
-        publish({ type: 'commentary', seq: ball.seq, commentary, source: model.mode })
-      }),
-    )
+    background(enrich(ball))
     if (ball.inningsEnd)
       background(
         highlights(model, s.cards.at(-1)).then((items) => {
@@ -271,7 +284,9 @@ export async function start(env = process.env) {
       return true
     })
     if (!allowed) return fail(res, 429, 'Only 5 messages every 10 seconds. Please wait.')
-    if (!(await moderate(model, text))) return fail(res, 422, 'Keep the chat friendly. Please rephrase.')
+    const approved = await moderate(model, text)
+    if (approved === null) return fail(res, 503, 'Moderation is busy. Please try again shortly.')
+    if (!approved) return fail(res, 422, 'Keep the chat friendly. Please rephrase.')
     const ts = Date.now()
     const id = run('INSERT INTO chat(user,text,ts) VALUES(?,?,?)', user, text, ts).lastInsertRowid
     const message = { id, user, name, text, ts }
@@ -318,6 +333,7 @@ export async function start(env = process.env) {
     tick,
     async close() {
       clearInterval(timer)
+      clearInterval(recovery)
       await bus.close()
       await new Promise((resolve) => server.close(resolve))
       await Promise.allSettled(tasks)

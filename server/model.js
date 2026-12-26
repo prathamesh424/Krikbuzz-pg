@@ -32,7 +32,11 @@ export function createModel(env) {
       return remote ? 'provider' : ready ? 'local' : 'rules'
     },
     close() {
-      return worker?.terminate()
+      if (!worker || worker.threadId === -1) return
+      return new Promise(resolve => {
+        worker.once('exit', resolve)
+        worker.postMessage({ close: true })
+      })
     },
     async choose(instruction, data, options, maxTokens = 12) {
       if ((!remote && !worker) || active >= 8) return ''
