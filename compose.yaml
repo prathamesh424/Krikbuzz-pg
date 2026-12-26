@@ -1,0 +1,49 @@
+x-api: &api
+  image: krikbuzz-live:local
+  build: .
+  restart: unless-stopped
+  volumes:
+    - live-data:/srv/data
+  environment:
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-}
+    LLM_MODEL: ${LLM_MODEL:-}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:demo@example.com}
+    REDIS_URL: redis://redis:6379
+    TRUST_PROXY: "1"
+  depends_on:
+    redis:
+      condition: service_healthy
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    <<: *api
+  peer:
+    <<: *api
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    environment:
+      SITE_ADDRESS: "${SITE_ADDRESS:-:80}"
+    depends_on:
+      - api
+      - peer
+volumes:
+  live-data:
+  certificates:
+

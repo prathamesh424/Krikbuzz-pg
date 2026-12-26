@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+.testing/
+.hallmark/
+.21st/
+

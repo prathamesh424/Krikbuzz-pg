@@ -1,0 +1,8 @@
+{$SITE_ADDRESS} {
+    reverse_proxy api:3000 peer:3000 {
+        lb_policy round_robin
+        health_uri /api/health
+        health_interval 10s
+    }
+}
+

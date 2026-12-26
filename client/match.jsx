@@ -1,0 +1,352 @@
+import React, { useState } from 'react'
+import {
+  MapPin,
+  ChevronDown,
+  SlidersHorizontal,
+  AlignLeft,
+  MessageCircle,
+  Sparkles,
+  Table2,
+} from 'lucide-react'
+import india from 'flag-icons/flags/4x3/in.svg'
+import australia from 'flag-icons/flags/4x3/au.svg'
+import { overs, rate } from '../server/cricket'
+
+export function Ball({ value }) {
+  return (
+    <span
+      className={'ball b' + value}
+      aria-label={
+        value === 'W'
+          ? 'Wicket'
+          : value === 'Wd'
+            ? 'Wide'
+            : value === 'Nb'
+              ? 'No-ball'
+              : value === undefined
+                ? 'Upcoming delivery'
+                : value + ' runs'
+      }
+    >
+      {value}
+    </span>
+  )
+}
+function SportIcon({ bat }) {
+  return bat ? (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    >
+      <path d="m3 16 10-10 5 5L8 21q-2 1-5-5ZM15 8l6-6m-1 0 2 2" />
+      <circle cx="18.5" cy="18.5" r="2.6" />
+    </svg>
+  ) : (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M4 17Q14 13 16 4M8 21Q18 17 20 7" />
+    </svg>
+  )
+}
+export function Score({ s, status }) {
+  const c = s.cards.at(-1),
+    a = c.batters[c.striker],
+    b = c.batters[c.partner],
+    bowler = c.bowlers[Math.floor(Math.max(0, c.legalBalls - (c.ended ? 1 : 0)) / 6) % 5]
+  const recent = c.overBalls.length ? c.overBalls : c.lastOver
+  const remaining = 120 - c.legalBalls,
+    need = s.cards[0].runs + 1 - c.runs
+  const chasing = s.innings === 2
+  return (
+    <section aria-label="Live scoreboard" className="panel score">
+      <div className="art">
+        <h1 className="visually-hidden">India vs Australia</h1>
+        <div className="meta">
+          <span className={'status ' + (status === 'Live' ? 'live' : '')} role="status">
+            {status === 'Live' && <i />}
+            {status}
+          </span>
+          <b>T20I</b>
+          <span className="line" />
+          <MapPin size={15} /> Wankhede Stadium, Mumbai
+        </div>
+        <div className="teams" aria-live="polite" aria-atomic="true">
+          {[s.innings - 1, 2 - s.innings].map((idx, i) => {
+            const card = s.cards[idx]
+            return (
+              <div className={'team ' + (!i ? 'active' : '')} key={idx}>
+                <img src={idx ? australia : india} alt={idx ? 'Australia' : 'India'} />
+                <strong>{idx ? 'AUS' : 'IND'}</strong>
+                {card ? (
+                  <>
+                    <b>
+                      {card.runs}/{card.wickets}
+                    </b>
+                    <span>({card.overs} ov)</span>
+                  </>
+                ) : (
+                  <span>Yet to bat</span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <div className="stats">
+          <span>
+            <abbr title="Current run rate">CRR</abbr> <b>{c.runRate.toFixed(2)}</b>
+          </span>
+          <span className="line" />
+          {chasing && !s.result ? (
+            <>
+              <span>
+                <abbr title="Required run rate">RRR</abbr> <b>{rate(need, remaining).toFixed(2)}</b>
+              </span>
+              <span className="line" />
+            </>
+          ) : null}
+          <strong>
+            {s.result ||
+              (chasing
+                ? need + ' needed off ' + remaining + ' balls'
+                : c.ended
+                  ? 'Innings break'
+                  : 'India elected to bat')}
+          </strong>
+        </div>
+      </div>
+      <div className="strip">
+        <div className="players">
+          <SportIcon bat />
+          <div>
+            {[a, b].map((p, i) => (
+              <div className="player" key={i}>
+                <span>
+                  {p.name}
+                  {!i && !c.ended && <em>*</em>}
+                </span>
+                <b>
+                  {p.runs} <small>({p.balls})</small>
+                </b>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="bowler">
+          <SportIcon />
+          <div>
+            <b>{bowler.name}</b>
+            <div>
+              {bowler.wickets}-{bowler.runs} <small>({overs(bowler.balls)} ov)</small>
+            </div>
+          </div>
+        </div>
+        <div className="recent">
+          <span>{c.overBalls.length ? 'This over' : 'Last over'}</span>
+          <div>
+            {recent.map((v, i) => (
+              <Ball key={i} value={v} />
+            ))}
+            {c.overBalls.length > 0 &&
+              Array.from({ length: 6 - (c.legalBalls % 6) }, (_, i) => <Ball key={'x' + i} />)}
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+export const tabs = [
+  ['commentary', 'Commentary', AlignLeft],
+  ['scorecard', 'Scorecard', Table2],
+  ['chat', 'Fan chat', MessageCircle],
+  ['ask', 'Ask the match', Sparkles],
+]
+export function Tabs({ tab }) {
+  return (
+    <nav className="tabs" aria-label="Match views">
+      {tabs.map(([id, label, Icon]) => (
+        <a key={id} href={'#' + id} aria-current={id === tab ? 'page' : undefined}>
+          <Icon size={18} />
+          {label}
+        </a>
+      ))}
+    </nav>
+  )
+}
+const labels = {
+  0: 'No run',
+  1: '1 run',
+  2: '2 runs',
+  3: '3 runs',
+  4: 'FOUR',
+  6: 'SIX',
+  W: 'OUT',
+  Wd: 'Wide',
+  Nb: 'No-ball',
+}
+export function Feed({ data }) {
+  const [filter, setFilter] = useState('All balls'),
+    [count, show] = useState(15)
+  const rows = data.balls
+    .filter(
+      (b) =>
+        b.cycle === data.state.cycle &&
+        (filter === 'All balls' || (filter === 'Wickets' ? b.wicket : [4, 6].includes(b.outcome))),
+    )
+    .reverse()
+  return (
+    <div>
+      <div className="feedHead">
+        <h2>Ball-by-ball</h2>
+        <label className="filter">
+          <SlidersHorizontal size={15} />
+          {filter}
+          <ChevronDown size={15} />
+          <select
+            aria-label="Filter commentary"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            {['All balls', 'Boundaries', 'Wickets'].map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!rows.length && <p className="empty">No {filter.toLowerCase()} yet this match.</p>}
+      <ol className="feed">
+        {rows.slice(0, count).map((b) => (
+          <li key={b.seq}>
+            {(b.overEnd || b.inningsEnd) && (
+              <div className="end">
+                <b>{b.inningsEnd ? 'End of innings' : 'End of over ' + b.over}</b>
+                <span>{b.overRuns} runs</span>
+                <b>
+                  {b.team} {b.score.runs}/{b.score.wickets}
+                </b>
+              </div>
+            )}
+            <div className="delivery">
+              <span className="num">{b.label}</span>
+              <Ball value={b.outcome} />
+              <div>
+                <h3>
+                  {b.bowler} to {b.batter},{' '}
+                  <span className={'text' + b.outcome}>{labels[b.outcome]}</span>
+                </h3>
+                <p>{b.commentary}</p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {count < rows.length && (
+        <button className="more" onClick={() => show(count + 18)}>
+          Earlier balls <ChevronDown size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+export function Scorecard({ data }) {
+  const { cards, cycle } = data.state
+  const [choice, choose] = useState(null)
+  const idx = choice ?? cards.length - 1
+  const c = cards[idx] || cards[0]
+  const summary =
+    data.summaries.find((x) => x.cycle === cycle && x.innings === idx + 1) ||
+    data.summaries.find((x) => x.cycle === cycle - 1 && x.innings === 2)
+  return (
+    <div className="cardBody">
+      <div className="row">
+        <h2>Scorecard</h2>
+        <div className="row">
+          {cards.map((card, i) => (
+            <button className="small" key={i} aria-pressed={idx === i} onClick={() => choose(i)}>
+              {card.team}
+            </button>
+          ))}
+        </div>
+      </div>
+      <table>
+        <caption className="visually-hidden">Batting</caption>
+        <thead>
+          <tr>
+            {['Batter', 'R', 'B', '4s', '6s', 'SR'].map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {c.batters
+            .filter((b, i) => i < Math.min(11, c.wickets + 2))
+            .map((b) => (
+              <tr key={b.name}>
+                <td>
+                  {b.name}
+                  <small>{b.out ? 'Out' : 'Not out'}</small>
+                </td>
+                <td>{b.runs}</td>
+                <td>{b.balls}</td>
+                <td>{b.fours}</td>
+                <td>{b.sixes}</td>
+                <td>{b.balls ? ((b.runs * 100) / b.balls).toFixed(1) : '–'}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      <div className="row total">
+        <span>Extras {c.extras}</span>
+        <strong>
+          Total {c.runs}/{c.wickets} ({c.overs} ov)
+        </strong>
+      </div>
+      <table>
+        <caption className="visually-hidden">Bowling</caption>
+        <thead>
+          <tr>
+            {['Bowler', 'O', 'R', 'W', 'Econ'].map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {c.bowlers
+            .filter((b) => b.balls || b.runs)
+            .map((b) => (
+              <tr key={b.name}>
+                <td>{b.name}</td>
+                <td>{overs(b.balls)}</td>
+                <td>{b.runs}</td>
+                <td>{b.wickets}</td>
+                <td>{rate(b.runs, b.balls).toFixed(2)}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      {summary && (
+        <>
+          <h3>{summary.cycle === cycle ? 'Innings highlights' : 'Australia’s previous innings'}</h3>
+          <ul>
+            {summary.items.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
