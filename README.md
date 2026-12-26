@@ -26,10 +26,15 @@ Optional configuration lives in `.env`. Copy `.env.example` and fill only what y
 
 ## Verify
 
+Try **Rewind** during play. Select an over to review each delivery, use the slider to scrub through the innings, or play the boundaries and wickets with **Highlights only**. The dialog holds a snapshot from the browser's recent delivery history. New live balls continue arriving while it is open. Select **Back to live** to see the latest score.
+
+**Listen** reads short delivery calls in the commentary tab using browser speech synthesis. It is opt-in and depends on the voices available on that device.
+
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Legal balls, extras, wickets, innings, chase, loop, prediction uniqueness and settlement, persistent auth and roles, chat, Q&A guardrails and paginated replay |
 | `npm run test:browser` | Built app in installed Chrome at five widths. Exercises signup, prediction, chat, Q&A, keyboard, offline reload and reconnect. Set CHROME_CHANNEL=msedge for Edge. |
+| `npm run test:rewind` | Mobile and desktop replay, highlights, snapshots during live updates, switching innings and three-digit scores at eight widths |
 | `npm run test:ai` | Actual local model or configured environment provider. Checks commentary, top scorer, highlights, friendly messages and abuse. |
 | `npm run smoke` | 50 real WebSocket clients, four live balls each, 1 second latency assertion, disconnect, two missed balls and next live delivery |
 | `npm run test:redis` | Two isolated app instances with one temporary SQLite file. Point TEST_REDIS_URL at a dedicated test Redis, default redis://127.0.0.1:6379. |
@@ -98,5 +103,5 @@ Skip the model download when using a hosted LLM. By default open [localhost:8080
 - `server/hub.js` implements fan-out, replay and Redis repair. `server/index.js` hosts the simulator and HTTP routes.
 - `server/ai.js`, `server/model.js` and `server/worker.js` implement validation and inference.
 - `client/` contains the React UI. `public/sw.js` handles offline files and Web Push.
-- The stadium banner is original AI-generated artwork. National flag SVGs use flag-icons. Icons use Lucide and the self-hosted typeface is Instrument Sans.
+- The face-off artwork and cricket ball are AI-generated. The portraits represent the teams in this simulation. National flag SVGs use flag-icons. Icons use Lucide. The self-hosted typefaces are Manrope and Barlow Condensed.
 

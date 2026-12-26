@@ -13,6 +13,7 @@
     "dev": "npm run build && npm start",
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser.js",
+    "test:rewind": "node tests/rewind.js",
     "test:ai": "node tests/inference.js",
     "test:redis": "node tests/redis.js",
     "format": "prettier --write client server scripts tests public/sw.js index.html tokens.css base.css",
@@ -20,6 +21,8 @@
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.0",
     "express": "^5.3.0",
     "flag-icons": "^7.10.0",
     "helmet": "^9.0.0",

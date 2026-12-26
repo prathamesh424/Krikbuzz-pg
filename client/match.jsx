@@ -1,12 +1,15 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   MapPin,
   ChevronDown,
   SlidersHorizontal,
-  AlignLeft,
+  AudioLines,
   MessageCircle,
   Sparkles,
   Table2,
+  RotateCcw,
+  Headphones,
+  Volume2,
 } from 'lucide-react'
 import india from 'flag-icons/flags/4x3/in.svg'
 import australia from 'flag-icons/flags/4x3/au.svg'
@@ -62,7 +65,7 @@ function SportIcon({ bat }) {
     </svg>
   )
 }
-export function Score({ s, status }) {
+export function Score({ s, status, last }) {
   const c = s.cards.at(-1),
     a = c.batters[c.striker],
     b = c.batters[c.partner],
@@ -71,8 +74,14 @@ export function Score({ s, status }) {
   const remaining = 120 - c.legalBalls,
     need = s.cards[0].runs + 1 - c.runs
   const chasing = s.innings === 2
+  const recentRuns = recent.reduce((sum, v) => sum + (typeof v === 'number' ? v : v === 'W' ? 0 : 1), 0)
+  const activeTeam = s.innings - 1
+  const impact = last && last.seq === s.seq && (last.wicket || [4, 6].includes(last.outcome))
   return (
-    <section aria-label="Live scoreboard" className="panel score">
+    <section
+      aria-label="Live scoreboard"
+      className={'panel score' + (impact ? ' impact' + last.outcome : '')}
+    >
       <div className="art">
         <h1 className="visually-hidden">India vs Australia</h1>
         <div className="meta">
@@ -82,58 +91,92 @@ export function Score({ s, status }) {
           </span>
           <b>T20I</b>
           <span className="line" />
-          <MapPin size={15} /> Wankhede Stadium, Mumbai
+          <span className="venue">
+            <MapPin size={14} /> Wankhede Stadium<span>, Mumbai</span>
+          </span>
         </div>
         <div className="teams" aria-live="polite" aria-atomic="true">
-          {[s.innings - 1, 2 - s.innings].map((idx, i) => {
+          {['India', 'Australia'].map((name, idx) => {
             const card = s.cards[idx]
+            const active = idx === activeTeam
             return (
-              <div className={'team ' + (!i ? 'active' : '')} key={idx}>
-                <img src={idx ? australia : india} alt={idx ? 'Australia' : 'India'} />
-                <strong>{idx ? 'AUS' : 'IND'}</strong>
-                {card ? (
-                  <>
-                    <b>
-                      {card.runs}/{card.wickets}
-                    </b>
-                    <span>({card.overs} ov)</span>
-                  </>
-                ) : (
-                  <span>Yet to bat</span>
+              <React.Fragment key={name}>
+                {idx === 1 && (
+                  <div className="versus" aria-hidden="true">
+                    vs
+                  </div>
                 )}
-              </div>
+                <div className={'team team' + idx + (active ? ' active' : '')}>
+                  <div className="nation">
+                    <img src={idx ? australia : india} alt="" />
+                    <strong>
+                      <span>{name}</span>
+                      <span>{idx ? 'AUS' : 'IND'}</span>
+                    </strong>
+                  </div>
+                  {card ? (
+                    <>
+                      <b key={card.runs + '-' + card.wickets} className="bigscore">
+                        {card.runs}
+                        <span>/</span>
+                        {card.wickets}
+                      </b>
+                      <div className="overs">
+                        {card.overs} <span>ov</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <b className="bigscore dash" aria-hidden="true">
+                        &minus;
+                      </b>
+                      <div className="overs">Yet to bat</div>
+                    </>
+                  )}
+                </div>
+              </React.Fragment>
             )
           })}
         </div>
         <div className="stats">
-          <span>
-            <abbr title="Current run rate">CRR</abbr> <b>{c.runRate.toFixed(2)}</b>
-          </span>
-          <span className="line" />
-          {chasing && !s.result ? (
+          {s.result ? (
+            <strong>{s.result}</strong>
+          ) : (
             <>
               <span>
-                <abbr title="Required run rate">RRR</abbr> <b>{rate(need, remaining).toFixed(2)}</b>
+                <abbr title="Current run rate">CRR</abbr> <b>{c.runRate.toFixed(2)}</b>
               </span>
               <span className="line" />
+              <strong>
+                {chasing
+                  ? 'Australia need ' + need + ' off ' + remaining + ' balls'
+                  : c.ended
+                    ? 'Innings break'
+                    : 'India elected to bat'}
+              </strong>
+              <span className="line" />
+              {chasing ? (
+                <span>
+                  <abbr title="Required run rate">RRR</abbr> <b>{rate(need, remaining).toFixed(2)}</b>
+                </span>
+              ) : (
+                <span>
+                  {c.ended ? 'Target' : 'Balls left'} <b>{c.ended ? c.runs + 1 : remaining}</b>
+                </span>
+              )}
             </>
-          ) : null}
-          <strong>
-            {s.result ||
-              (chasing
-                ? need + ' needed off ' + remaining + ' balls'
-                : c.ended
-                  ? 'Innings break'
-                  : 'India elected to bat')}
-          </strong>
+          )}
         </div>
       </div>
       <div className="strip">
         <div className="players">
-          <SportIcon bat />
-          <div>
+          <div className="stripTitle">
+            <SportIcon bat />
+            Batting
+          </div>
+          <div className="pair">
             {[a, b].map((p, i) => (
-              <div className="player" key={i}>
+              <div className="player" key={p.name}>
                 <span>
                   {p.name}
                   {!i && !c.ended && <em>*</em>}
@@ -146,19 +189,27 @@ export function Score({ s, status }) {
           </div>
         </div>
         <div className="bowler">
-          <SportIcon />
-          <div>
-            <b>{bowler.name}</b>
-            <div>
-              {bowler.wickets}-{bowler.runs} <small>({overs(bowler.balls)} ov)</small>
-            </div>
+          <div className="stripTitle">
+            <SportIcon />
+            Bowling
+          </div>
+          <div className="player">
+            <span>{bowler.name}</span>
+            <b>
+              {bowler.wickets}-{bowler.runs} <small>({overs(bowler.balls)})</small>
+            </b>
           </div>
         </div>
         <div className="recent">
-          <span>{c.overBalls.length ? 'This over' : 'Last over'}</span>
+          <div className="stripTitle">
+            {c.overBalls.length ? 'This over' : 'Last over'}
+            <b>
+              {recentRuns} {recentRuns === 1 ? 'run' : 'runs'}
+            </b>
+          </div>
           <div>
             {recent.map((v, i) => (
-              <Ball key={i} value={v} />
+              <Ball key={s.seq - recent.length + i} value={v} />
             ))}
             {c.overBalls.length > 0 &&
               Array.from({ length: 6 - (c.legalBalls % 6) }, (_, i) => <Ball key={'x' + i} />)}
@@ -169,7 +220,7 @@ export function Score({ s, status }) {
   )
 }
 export const tabs = [
-  ['commentary', 'Commentary', AlignLeft],
+  ['commentary', 'Commentary', AudioLines],
   ['scorecard', 'Scorecard', Table2],
   ['chat', 'Fan chat', MessageCircle],
   ['ask', 'Ask the match', Sparkles],
@@ -197,7 +248,62 @@ const labels = {
   Wd: 'Wide',
   Nb: 'No-ball',
 }
-export function Feed({ data }) {
+// Keep the spoken call short enough for the simulator's 2.5 second cadence.
+function Listen({ ball, enabled }) {
+  const [on, toggle] = useState(false)
+  const [error, fail] = useState(false)
+  const last = useRef(null)
+  const synth = window.speechSynthesis
+  function say(item) {
+    if (!item || last.current === item.seq) return
+    last.current = item.seq
+    const surname = item.batter.split(' ').at(-1)
+    const call = item.wicket
+      ? 'Wicket! ' + surname + ' is out.'
+      : !item.legal
+        ? labels[item.outcome]
+        : surname + ', ' + labels[item.outcome].toLowerCase() + '.'
+    const speech = new SpeechSynthesisUtterance(call)
+    speech.lang = 'en-IN'
+    speech.rate = 1.12
+    speech.onerror = (e) => {
+      if (!['canceled', 'interrupted'].includes(e.error)) {
+        fail(true)
+        toggle(false)
+      }
+    }
+    if (synth.pending) synth.cancel()
+    synth.speak(speech)
+  }
+  useEffect(() => {
+    if (on && enabled) say(ball)
+  }, [ball?.seq, on, enabled])
+  useEffect(() => {
+    if (on) return () => synth.cancel()
+  }, [on, enabled])
+  if (!synth || !window.SpeechSynthesisUtterance) return null
+  return (
+    <button
+      className="listen"
+      disabled={!enabled}
+      aria-label="Listen to live deliveries"
+      aria-pressed={on}
+      title={error ? 'Speech unavailable. Check your browser voice settings.' : 'Read every ball aloud'}
+      onClick={() => {
+        fail(false)
+        if (!on) {
+          last.current = null
+          say(ball)
+        }
+        toggle(!on)
+      }}
+    >
+      {on ? <Volume2 size={16} /> : <Headphones size={16} />}
+      {on ? 'Listening' : error ? 'No voice' : 'Listen'}
+    </button>
+  )
+}
+export function Feed({ data, rewind, audioEnabled }) {
   const [filter, setFilter] = useState('All balls'),
     [count, show] = useState(15)
   const rows = data.balls
@@ -211,6 +317,7 @@ export function Feed({ data }) {
     <div>
       <div className="feedHead">
         <h2>Ball-by-ball</h2>
+        <Listen ball={data.balls.at(-1)} enabled={audioEnabled} />
         <label className="filter">
           <SlidersHorizontal size={15} />
           {filter}
@@ -242,13 +349,21 @@ export function Feed({ data }) {
             <div className="delivery">
               <span className="num">{b.label}</span>
               <Ball value={b.outcome} />
-              <div>
+              <div className="copy">
                 <h3>
                   {b.bowler} to {b.batter},{' '}
                   <span className={'text' + b.outcome}>{labels[b.outcome]}</span>
                 </h3>
                 <p>{b.commentary}</p>
               </div>
+              <button
+                className="icon replayBall"
+                title="Replay this ball"
+                aria-label={'Replay ball ' + b.label + ' for ' + b.team}
+                onClick={() => rewind(b.seq)}
+              >
+                <RotateCcw size={16} />
+              </button>
             </div>
           </li>
         ))}

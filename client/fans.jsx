@@ -208,13 +208,14 @@ export function Predict({ data, open, refresh, live }) {
   }
   return (
     <section className="panel cardBody predict">
+      <img className="seam" src="/seam.webp" alt="" />
       <div className="row">
         <h2>
           <Target />
           Predict the over
         </h2>
         <button
-          className="icon"
+          className="icon help"
           aria-expanded={help}
           onClick={() => toggle(!help)}
           aria-label="How scoring works"
@@ -228,7 +229,7 @@ export function Predict({ data, open, refresh, live }) {
           neighbouring range, or 0 otherwise. Extras count.
         </p>
       )}
-      <p>
+      <p className="question">
         How many runs in <b>over {next.over}</b>
         {next.innings !== data.state.innings
           ? ' for ' + (next.innings === 2 ? 'Australia' : 'India')
