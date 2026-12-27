@@ -92,21 +92,21 @@ Copy [.env.example](.env.example) to `.env` for local overrides. `npm start` loa
 
 The public match is viewable as a guest. For fan chat and predictions on Railway, create a fan account through **Sign up**.
 
-Use these fixture credentials on a local reviewer instance. Copy [`.env.example`](.env.example) to `.env` and set these values before running `npm run dev`.
+For a local reviewer instance, copy [`.env.example`](.env.example) to `.env` and set the values below. Fill in `ADMIN_PASSWORD` with a password you choose before running `npm run dev`. Keep the password in your local `.env`.
 
 ```dotenv
 HOST=127.0.0.1
 DB_PATH=data/reviewer.sqlite
 ADMIN_EMAIL=boss@example.org
-ADMIN_PASSWORD=admin-test-password
+ADMIN_PASSWORD=
 ```
 
 | Role | Email | Password | How to provision |
 | --- | --- | --- | --- |
-| Fan | `user@example.org` | `test1234` | Sign up once using the name `Jay`. Use **Log in** for later visits. |
-| Admin | `boss@example.org` | `admin-test-password` | Start the local server with the settings above. Startup creates the admin from the environment variables. |
+| Fan | `user@example.org` | Choose one at signup | Sign up once, then use **Log in** for later visits. |
+| Admin | `boss@example.org` | Your local `ADMIN_PASSWORD` | Start the local server with the settings above. Startup creates the admin from the environment variables. |
 
-These credentials are for the local reviewer database. The [contract tests](tests/api.test.js) also create these accounts in temporary storage and verify that the fan receives HTTP 403 when calling the simulator and the admin can advance the match.
+The [contract tests](tests/api.test.js) create separate fan and admin accounts in temporary storage and verify that the fan receives HTTP 403 when calling the simulator and the admin can advance the match.
 
 ## AI Usage Log
 
