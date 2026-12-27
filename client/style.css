@@ -658,9 +658,8 @@ ol {
   list-style: none;
   padding: 0;
 }
-.feed li:first-child .delivery {
-  animation: land 0.27s ease-out;
-  transform-origin: top left;
+.feed {
+  overflow-anchor: none;
 }
 .delivery {
   display: grid;
@@ -675,6 +674,10 @@ ol {
   color: var(--color-muted);
   font-size: 14px;
   font-weight: 650;
+}
+.delivery .num small {
+  display: block;
+  font-size: 10px;
 }
 .delivery .ball {
   height: 40px;
@@ -1777,6 +1780,12 @@ footer {
   .end {
     gap: 10px;
     font-size: 12px;
+  }
+  .end .overStatus {
+    display: none;
+  }
+  .end .liveOverRuns {
+    margin-left: auto;
   }
   .row {
     gap: 7px;

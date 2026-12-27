@@ -28,8 +28,15 @@ try {
   const history = page.locator('.historyTrack')
   const over = page.locator('.feedHead h2')
   const feed = page.locator('.feed')
-  assert.equal(await over.textContent(), 'Over 9')
-  assert.equal(await feed.locator('.delivery').count(), 3)
+  assert.equal(await over.textContent(), 'Last 6 balls')
+  assert.deepEqual(await feed.locator('.num').allTextContents(), [
+    '8.3',
+    '8.2',
+    '8.1',
+    '7.6',
+    '7.5',
+    '7.4',
+  ])
   await button('Older overs').click()
   await page.waitForFunction(() => document.querySelector('.historyTrack').scrollLeft > 0)
   const sixth = history.getByRole('button', { name: /^India over 6, 8 runs/ })
@@ -50,6 +57,43 @@ try {
   assert.equal(await feed.innerText(), pinned)
   await button('Back to live').click()
   assert.equal(await feed.locator('.num').first().textContent(), liveBall.label)
+  // Check a real over boundary with animations enabled. Only the oldest
+  // delivery should leave the DOM, including when the new ball is a wide.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const waitForBall = (seq) =>
+    page.waitForFunction((n) => JSON.parse(localStorage['last-match-v1']).state.seq === n, seq)
+  let ball = liveBall
+  while (!ball.overEnd) {
+    ball = app.tick(true)
+    await waitForBall(ball.seq)
+  }
+  await feed.evaluate((list) => {
+    window.previousRows = Array.from(list.children)
+  })
+  const first = app.tick(true)
+  await waitForBall(first.seq)
+  assert.equal(first.over, ball.over + 1)
+  assert.equal(await feed.locator('li').count(), 6)
+  assert.ok(
+    await feed.evaluate((list) =>
+      window.previousRows.slice(0, 5).every((node, i) => list.children[i + 1] === node),
+    ),
+  )
+  assert.equal(
+    await feed
+      .locator('.delivery')
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  assert.deepEqual(
+    await feed.locator('.num').allTextContents(),
+    app.db
+      .after(first.seq - 6)
+      .reverse()
+      .map((b) => b.label),
+  )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await button('Rewind').first().click()
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()

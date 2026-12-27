@@ -453,11 +453,18 @@ export function Feed({ data, rewind, voice }) {
   const pinned = previous.find((o) => o.id === selection)
   const active = pinned || current
   const last = active?.last
-  const rows = (active?.balls || [])
-    .filter(
-      (b) => filter === 'All balls' || (filter === 'Wickets' ? b.wicket : [4, 6].includes(b.outcome)),
-    )
-    .reverse()
+  // Keep five deliveries mounted across an over change. Pinned overs
+  // include every delivery even when there were extras.
+  const source = pinned ? pinned.balls : data.balls.filter((b) => b.cycle === data.state.cycle)
+  const matches = source.filter(
+    (b) => filter === 'All balls' || (filter === 'Wickets' ? b.wicket : [4, 6].includes(b.outcome)),
+  )
+  const rows = (pinned ? matches : matches.slice(-6)).reverse()
+  const heading = pinned
+    ? 'Over ' + last.over
+    : filter === 'All balls' && rows.length === 6
+      ? 'Last 6 balls'
+      : 'Recent'
   function choose(id) {
     select(id)
     if (head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: 'start' })
@@ -465,7 +472,7 @@ export function Feed({ data, rewind, voice }) {
   return (
     <div>
       <div className="feedHead" ref={head}>
-        <h2>{last ? 'Over ' + last.over : 'Ball-by-ball'}</h2>
+        <h2>{heading}</h2>
         {voice}
         <label className="filter">
           <SlidersHorizontal size={15} />
@@ -487,7 +494,8 @@ export function Feed({ data, rewind, voice }) {
           <b>
             {active.code} {last.score.runs}/{last.score.wickets}
           </b>
-          <span>
+          <span className={pinned ? undefined : 'liveOverRuns'}>
+            {!pinned && 'Over ' + last.over + ' · '}
             {last.overRuns} {last.overRuns === 1 ? 'run' : 'runs'}
           </span>
           {pinned ? (
@@ -496,20 +504,27 @@ export function Feed({ data, rewind, voice }) {
               Back to live
             </button>
           ) : (
-            <b>{last.inningsEnd ? 'End of innings' : last.overEnd ? 'Over complete' : last.bowler}</b>
+            <b className="overStatus">
+              {last.inningsEnd ? 'End of innings' : last.overEnd ? 'Over complete' : last.bowler}
+            </b>
           )}
         </div>
       )}
       {!rows.length && (
         <p className="empty">
-          {last ? 'No ' + filter.toLowerCase() + ' in this over.' : 'Waiting for the first delivery.'}
+          {last
+            ? 'No ' + filter.toLowerCase() + (pinned ? ' in this over.' : ' yet this match.')
+            : 'Waiting for the first delivery.'}
         </p>
       )}
       <ol className="feed">
         {rows.map((b) => (
           <li key={b.seq}>
             <div className="delivery">
-              <span className="num">{b.label}</span>
+              <span className="num">
+                {b.label}
+                {b.innings !== last.innings && <small>{b.team.slice(0, 3).toUpperCase()}</small>}
+              </span>
               <Ball value={b.outcome} />
               <div className="copy">
                 <h3>
