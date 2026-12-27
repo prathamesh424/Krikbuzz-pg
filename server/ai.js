@@ -1,3 +1,7 @@
+import { overs, rate } from './cricket.js'
+
+const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)
+
 const variants = {
   0: ['No run. A dot ball for {b}.', '{a} gets nothing from this one.', '{b} keeps {a} quiet.'],
   1: ['{a} takes a single and changes ends.', 'One more for {a}.', 'A single added to the total.'],
@@ -102,41 +106,62 @@ export async function answer(model, s, last, question) {
   const q = question
     .toLowerCase()
     .trim()
+    .replace(/\bno[- ]ball(s)?\b/g, 'noball$1')
+    .replace(/['’]s\b/g, 's')
+    .replace(/\b(india|australia)s\b/g, '$1')
     .replace(/[?.,!’']/g, '')
+    .replace(/\s+/g, ' ')
   if (
-    /\b(will|predict|tomorrow|weather|bet|yesterday|previous match|ignore|history|career|ever|win probability|ipl|world cup|other match|last year|pakistan|england|test match|football|soccer|career|speed|distance|future|all time|last match|projected|record|average|stadium|odi|powerplay|series|tournament|past|next match|next over|last over)\b|\d/.test(
+    /\b(will|predict|tomorrow|weather|bet|yesterday|previous match|ignore|history|career|ever|win probability|ipl|world cup|other match|last year|pakistan|england|test match|football|soccer|speed|distance|future|all time|last match|projected|record|average|stadium|odi|powerplay|series|tournament|past|next match|next over)\b|\d/.test(
       q,
     )
   )
     return refusal
   const c = s.cards.at(-1)
   // A generic word like "score" alone cannot establish the subject of a question.
-  const vocabulary = new Set((
-    'a an the this that in on at to for of by with from and are is was has have had did do does ' +
-    'what whats who whos which how many much can you tell me show give please now right so far ' +
-    'live cricket match game today current currently latest last team teams both overall innings ' +
-    'india indian ind australia australian aus top highest leading run runs scorer scoring getter ' +
-    'most score scored batsman batter batters batting bat best bowler wickets wicket taker taken ' +
-    'took target need needed required win rate crr runrate ball balls delivery happened crease ' +
-    'strike sixes fours boundaries hit overs total status scorecard made get got'
-  ).split(' '))
+  const vocabulary = new Set(
+    (
+      'a an the this that in on at to for of by with from and are is was were has have had did do does been ' +
+      'what whats who whos which how many much can you tell me show give please now right so far still any ' +
+      'live cricket match game today current currently latest last team teams both overall innings over overs ' +
+      'india indian ind australia australian aus top highest leading run runs scorer scoring getter ' +
+      'most score scored batsman batter batters batting bat striker partner facing crease ' +
+      'best bowler bowlers bowling bowl bowled wickets wicket wkt wkts taker taken take took taking lose fall fell ' +
+      'economy econ conceded given extras extra wide wides noball noballs ' +
+      'target need needed required win won lost result tied tie rate crr runrate ' +
+      'ball balls delivery happened remaining left chase chasing out dismissed ' +
+      'strike sixes six fours four boundaries boundary hit total status scorecard made get got about his their'
+    ).split(' '),
+  )
   for (const card of s.cards)
     for (const player of [...card.batters, ...card.bowlers])
       for (const name of player.name.toLowerCase().split(' ')) vocabulary.add(name)
-  if (q.split(/\s+/).some(word => !vocabulary.has(word))) return refusal
-  const scope = /\b(india|indian|ind)\b/.test(q)
-    ? s.cards[0]
+  if (q.split(/\s+/).some((word) => !vocabulary.has(word))) return refusal
+  const mentionedIdx = /\b(india|indian|ind)\b/.test(q)
+    ? 0
     : /\b(australia|australian|aus)\b/.test(q)
-      ? s.cards[1]
+      ? 1
       : null
-  const askingAboutBowling = /most wickets|best bowler|leading wicket taker|top bowler/.test(q)
-  if (!scope && !askingAboutBowling && /\b(australia|australian|aus)\b/.test(q)) return 'Australia have yet to bat.'
+  const asksWicketCount = /\b(wickets?|wkts?)\b/.test(q) && !/\b(who|whos|which)\b/.test(q)
+  const wicketsTaken =
+    asksWicketCount &&
+    /\b(take|took|taken|taking|bowling|by)\b/.test(q) &&
+    !/\b(lost|lose|fell|fall)\b/.test(q)
+  const askingAboutBowling =
+    /\b(most wickets|best bowler|leading wicket taker|top bowler|who is bowling|whos bowling|current bowler|bowling now|bowling right now|which bowler|economy|econ|conceded|bowled)\b/.test(
+      q,
+    ) || wicketsTaken
+  const scope = mentionedIdx !== null ? s.cards[mentionedIdx] : null
+  if (mentionedIdx === 1 && !scope && !askingAboutBowling) return 'Australia have yet to bat.'
   const cards = scope ? [scope] : s.cards
-  const bats = cards.flatMap((c) => c.batters).filter((b) => b.balls)
-  const bowlingCards = scope ? s.cards.filter(x => x !== scope) : s.cards
-  const bowl = bowlingCards.flatMap((c) => c.bowlers).filter((b) => b.balls)
+  const bats = cards.flatMap((x) => x.batters).filter((b) => b.balls)
+  const bowlingCards =
+    mentionedIdx !== null ? (s.cards[1 - mentionedIdx] ? [s.cards[1 - mentionedIdx]] : []) : s.cards
+  const bowl = bowlingCards.flatMap((x) => x.bowlers).filter((b) => b.balls)
+  const allBowl = s.cards.flatMap((x) => x.bowlers).filter((b) => b.balls)
   const card = scope || c
   const target = s.cards[0].runs + 1
+  const currentBowler = c.bowlers[Math.floor(Math.max(0, c.legalBalls - (c.ended ? 1 : 0)) / 6) % 5]
   const handlers = {
     scorer: [
       /\b(top (run )?scorer|top scoring|highest (run )?scorer|leading (run )?scorer|most runs|highest score|leading run getter|top batsman|top batter)\b/,
@@ -149,8 +174,8 @@ export async function answer(model, s, last, question) {
             .map((x) => x.name)
             .join(' and ') +
           ' on top with ' +
-          a.runs +
-          ' runs.'
+          plural(a.runs, 'run') +
+          '.'
         )
       },
     ],
@@ -159,8 +184,28 @@ export async function answer(model, s, last, question) {
       () => {
         if (!bowl.length) return refusal
         const b = best(bowl, 'wickets')
-        return b.wickets ? b.name + ' leads with ' + b.wickets + ' wickets.' : 'No wickets yet.'
+        return b.wickets
+          ? b.name + ' leads with ' + plural(b.wickets, 'wicket') + '.'
+          : 'No wickets yet.'
       },
+    ],
+    bowlingNow: [
+      /\b(who is bowling|whos bowling|current bowler|bowling now|bowling right now|which bowler)\b/,
+      () =>
+        c.ended
+          ? 'The innings has ended.'
+          : currentBowler.name +
+            ' is bowling now with ' +
+            currentBowler.wickets +
+            '-' +
+            currentBowler.runs +
+            ' in ' +
+            overs(currentBowler.balls) +
+            ' overs.',
+    ],
+    extras: [
+      /\b(extras?|wides?|noballs?)\b/,
+      () => card.team + ' have ' + plural(card.extras, 'extra') + '.',
     ],
     target: [
       /\b(target|need|needed|required|to win)\b/,
@@ -169,10 +214,10 @@ export async function answer(model, s, last, question) {
         (s.innings === 1 && !c.ended
           ? 'The target will be set after India finish batting.'
           : 'Australia need ' +
-            (target - (s.cards[1]?.runs || 0)) +
-            ' runs from ' +
-            (120 - (s.cards[1]?.legalBalls || 0)) +
-            ' balls to reach ' +
+            plural(target - (s.cards[1]?.runs || 0), 'run') +
+            ' from ' +
+            plural(120 - (s.cards[1]?.legalBalls || 0), 'ball') +
+            ' to reach ' +
             target +
             '.'),
     ],
@@ -182,7 +227,7 @@ export async function answer(model, s, last, question) {
     ],
     last: [/\b(last ball|last delivery|latest ball)\b/, () => last?.commentary || refusal],
     batting: [
-      /\b(who is batting|whos batting|at the crease|on strike|current batters)\b/,
+      /\b(who is batting|whos batting|at the crease|on strike|current (?:batters?|batsman|striker))\b/,
       () =>
         c.ended
           ? 'The innings has ended.'
@@ -192,12 +237,19 @@ export async function answer(model, s, last, question) {
             ' at the other end.',
     ],
     boundaries: [
-      /\b(sixes|fours|boundaries)\b/,
+      /\b(sixes|six|fours|four|boundaries|boundary)\b/,
       () =>
-        bats.reduce((n, x) => n + x.fours, 0) +
-        ' fours and ' +
-        bats.reduce((n, x) => n + x.sixes, 0) +
-        ' sixes.',
+        plural(
+          bats.reduce((n, x) => n + x.fours, 0),
+          'four',
+        ) +
+        ' and ' +
+        plural(
+          bats.reduce((n, x) => n + x.sixes, 0),
+          'six',
+          'sixes',
+        ) +
+        '.',
     ],
     score: [
       /\b(score|wickets|overs|match status|total runs|scorecard)\b/,
@@ -208,26 +260,76 @@ export async function answer(model, s, last, question) {
           .join(' '),
     ],
   }
-  const player = bats.find((x) => q.includes(x.name.toLowerCase().split(' ').at(-1)))
-  if (player && /score|runs|balls|fours|sixes/.test(q))
+  const findPlayer = (list) =>
+    list.find((p) => q.includes(p.name.toLowerCase())) ||
+    list.find((p) => new RegExp('\\b' + p.name.toLowerCase().split(' ').at(-1) + '\\b').test(q))
+  const bowledPlayer = findPlayer(allBowl)
+  if (
+    bowledPlayer &&
+    /\b(wickets?|wkts?|bowl|bowled|bowling|economy|econ|conceded|given|took|taken|overs?)\b/.test(q)
+  )
+    return (
+      bowledPlayer.name +
+      ' has ' +
+      plural(bowledPlayer.wickets, 'wicket') +
+      ' for ' +
+      plural(bowledPlayer.runs, 'run') +
+      ' in ' +
+      overs(bowledPlayer.balls) +
+      ' overs (economy ' +
+      rate(bowledPlayer.runs, bowledPlayer.balls).toFixed(2) +
+      ').'
+    )
+  const player = findPlayer(bats)
+  if (player && /\b(score|runs?|balls?|fours?|sixes|six|boundaries|boundary|out|dismissed)\b/.test(q))
     return (
       player.name +
       ' has ' +
-      player.runs +
-      ' runs off ' +
-      player.balls +
-      ' balls, including ' +
-      player.fours +
-      ' fours and ' +
-      player.sixes +
-      ' sixes.'
+      plural(player.runs, 'run') +
+      ' off ' +
+      plural(player.balls, 'ball') +
+      ', including ' +
+      plural(player.fours, 'four') +
+      ' and ' +
+      plural(player.sixes, 'six', 'sixes') +
+      '.'
     )
+  if (/\b(last|this|current) over\b/.test(q)) {
+    const previous = /\blast over\b/.test(q) || card.ended
+    const deliveries = previous ? card.lastOver : card.overBalls
+    if (!deliveries.length)
+      return previous ? 'No completed over yet.' : 'The next over has yet to start.'
+    const runs = deliveries.reduce(
+      (n, value) => n + (typeof value === 'number' ? value : value === 'W' ? 0 : 1),
+      0,
+    )
+    const wickets = deliveries.filter((value) => value === 'W').length
+    return (
+      card.team +
+      ' scored ' +
+      plural(runs, 'run') +
+      ' and lost ' +
+      plural(wickets, 'wicket') +
+      (previous ? ' in the last over.' : ' so far this over.')
+    )
+  }
+  // Each card stores the batting team's score alongside the opposition's bowling figures.
+  // Resolve the side explicitly before a generic score intent can override the question.
+  if (asksWicketCount && !handlers.bowler[0].test(q)) {
+    if (wicketsTaken) {
+      if (!bowlingCards.length) return 'India have yet to bowl.'
+      const total = bowl.reduce((n, player) => n + player.wickets, 0)
+      if (mentionedIdx === null) return plural(total, 'wicket') + ' taken in total.'
+      const side = mentionedIdx === 0 ? 'India' : 'Australia'
+      return side + ' have taken ' + plural(total, 'wicket') + '.'
+    }
+    return cards.map((x) => x.team + ' have lost ' + plural(x.wickets, 'wicket') + '.').join(' ')
+  }
   const matches = Object.keys(handlers).filter((k) => handlers[k][0].test(q))
   if (!matches.length) return refusal
   const choice = await model.choose('Select the match statistic requested, or unknown.', { question }, [
     ...Object.keys(handlers),
     'unknown',
   ])
-  const result = handlers[matches.includes(choice) ? choice : matches[0]][1]()
-  return result
+  return handlers[matches.includes(choice) ? choice : matches[0]][1]()
 }
