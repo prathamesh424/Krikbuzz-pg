@@ -1,10 +1,32 @@
 # Krikbuzz Live
 
-A simulated India vs Australia T20I with a persistent, sequenced delivery log. React and Vite build the mobile-first UI. Express and ws serve the UI, API and WebSocket on one origin. SQLite runs in WAL mode. Redis is optional for a second Node process on the same host.
+[Watch the demo](https://krikbuzz-pg.vercel.app/) · [Architecture and walkthrough](ARCHITECTURE.md) · [API health](https://krikbuzz-pg-production.up.railway.app/api/health) · [Live state](https://krikbuzz-pg-production.up.railway.app/api/matches/demo/state)
 
-## Start locally
+Krikbuzz Live is a mobile-first match centre for a simulated India vs Australia T20. A new delivery arrives roughly every 2.5 seconds. You can follow the score, rewind a wicket, predict the next over and ask questions about the game in progress.
 
-Use Node.js 22.20+ or 24 and npm. On Windows, use npm.cmd if PowerShell blocks npm.ps1.
+The demo runs continuously under match ID **`demo`**. Each match gets a new `cycle`. Delivery sequence numbers keep increasing across matches so a returning fan can catch up even if the game ended while they were offline.
+
+| Layer | Implementation |
+| --- | --- |
+| [Web client](client/main.jsx) | React 19, Vite, browser speech APIs and a service worker |
+| [API and simulator](server/index.js) | Node.js, Express 5 and the [cricket engine](server/cricket.js) |
+| [Live updates](server/hub.js) | WebSockets via `ws`, optional Redis Pub/Sub |
+| [Storage](server/store.js) | SQLite in WAL mode via `node:sqlite` |
+| [AI](server/ai.js) | Local Qwen worker, optional Groq, [stored-data queries](server/questions.js) |
+
+## Try it in two minutes
+
+1. **Follow the last six balls.** Watch a new over start. The oldest row drops off and the other five stay visible. Tap a previous over to read all its deliveries, including extras. Choose **Back to live** to resume.
+2. **Rewind a turning point.** Select a delivery or a bar in **Runs per over**. Play **Highlights only** to review boundaries and wickets while the live score keeps updating.
+3. **Ask the match.** Try “How many wickets did Australia take?”, “Who was the most economical bowler?” or “How many runs did Sharma score off Hazlewood?” Each answer carries the delivery number used for the calculation.
+4. **Make a prediction.** Sign up, choose `0-5`, `6-10` or `11+` before the over begins, then watch the leaderboard. An exact pick earns 10 points, an adjacent bucket earns 3 and the other bucket earns 0. Sign-in also enables fan chat.
+5. **Try voice and offline mode.** **Listen** continues across tabs, announces the result and stops before the next match. The microphone in **Ask the match** is a separate voice input. Use the bell for wicket alerts. After a successful online visit, reload offline to see the last saved scorecard.
+
+Speech and push depend on browser support and permissions. Web Push and service workers require HTTPS or localhost. The offline view is a saved snapshot. Posting, predicting and asking questions require a connection.
+
+## Run locally
+
+Use Node.js 22.20 or newer and npm. These commands run from the project root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 
 ```sh
 npm ci
@@ -12,98 +34,111 @@ npm run model
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The dev command builds the web client once and starts Node. After changing frontend files, run `npm run build`. For subsequent launches use `npm start`. The simulator starts automatically. Use `HOST=127.0.0.1` in .env to restrict a native server to this machine.
+Open [localhost:3000](http://localhost:3000). The server creates SQLite tables and seeds a new database with 52 simulated deliveries. No external database, Redis server or paid AI key is required for a single instance.
 
-The model command downloads [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) (~491 MB), checks its SHA-256 and writes data/verified.gguf. It is already present in the original development workspace. The data folder, credentials and build artifacts are excluded from Git.
+- `npm run model` downloads [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) (about 491 MB) and verifies its SHA-256 before saving `data/verified.gguf`. The local worker uses the optional `node-llama-cpp` dependency.
+- `npm run dev` builds React with Vite once and starts Express. Run `npm run build` again after client changes. Use `npm start` for subsequent launches.
+- For a lightweight scoring demo, skip the model download and set `LOCAL_AI=off`. Rule-based commentary and common fact queries still work. Chat that needs a model decision can return HTTP 503.
 
-Optional configuration lives in `.env`. Copy `.env.example` and fill only what you need.
+### Configuration
 
-- **Admin** — set ADMIN_EMAIL and ADMIN_PASSWORD to provision a new account on startup. Use a strong unique password. Existing accounts are never promoted or overwritten this way. Signup only creates fans. Use the ordinary login endpoint for either role.
-- **Hybrid AI** activates when you set GROQ_API_KEY on the Railway API service and deploy the change. Keep local inference enabled. This takes precedence over the LLM settings below. The server sends selected questions and player names, ambiguous chat text and innings highlights to Groq's openai/gpt-oss-20b. It validates structured choices and computes answers locally. Commentary stays local. The server falls back on timeout (3 seconds), invalid output, quota exhaustion or provider failure. Per-process rolling budgets allow 10 requests per minute and up to 70 Ask, 20 moderation and 10 summary requests per 24 hours. Restarts reset these counters. Groq enforces account-wide limits independently.
-- **Check hybrid mode** by asking “Give me a quick rundown” and reading the groq field at /api/matches/demo/state. Values are off (no key), configured (awaiting first call), ready (last call validated) or fallback (provider error). A ready status does not imply every question uses Groq.
-- **AI** — the local model runs in a separate CPU worker using node-llama-cpp. To use a hosted chat-completions API, set LLM_BASE_URL to its API root (including /v1 if applicable), LLM_MODEL and LLM_API_KEY. This sends delivery facts, questions and chat text to that provider. Model configuration stays server-side. With no model, a timeout or overload, the server uses deterministic score-based lines, fact queries and a basic moderation filter. Check `ai` on the state endpoint and `source` on each delivery.
-- **Persistence** — DB_PATH defaults to data/live.sqlite. Preserve this folder across restarts. It also contains the server's Web Push keys. Use a local filesystem and SQLite-aware backups.
-- **Push** — configure VAPID_SUBJECT with a real operator mailto address. A fan can opt in or out at the bell. Requires browser support and permission on HTTPS or localhost. Voice entry uses browser speech recognition where available. The browser may use a remote speech service.
-- **Offline** — after a successful online visit, the service worker caches the shell and localStorage holds the last scorecard, summaries and 60 recent deliveries. An offline banner indicates stale data. Chat, predictions and questions require a connection.
+Copy [.env.example](.env.example) to `.env` for local overrides. `npm start` loads it. Keep credentials out of Git and client code.
 
-## Verify
+| Setting | Purpose |
+| --- | --- |
+| `HOST`, `PORT` | Default `0.0.0.0:3000`. Use `127.0.0.1` for local-only access. |
+| `DB_PATH` | SQLite file, default `data/live.sqlite`. Preserve the containing directory across deployments. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Provision a new admin at startup. Use a unique email and strong password. Existing accounts are never promoted or overwritten. |
+| `LOCAL_AI`, `MODEL_FILE` | Local inference is enabled when the model file exists unless set to `off`. Override its path with `MODEL_FILE`. |
+| `GROQ_API_KEY` | Optional hybrid mode. Groq handles selected questions, ambiguous chat and summary ranking. Local inference handles commentary and fallback. |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | Alternative chat-completions provider when the Groq key is absent. Setting the URL and model replaces the local worker. Include the API version in the base URL where required. |
+| `REDIS_URL` | Optional Redis Pub/Sub for processes sharing one local SQLite database. |
+| `VAPID_SUBJECT` | Set an operator contact such as `mailto:ops@example.org` for Web Push. |
+| `TRUST_PROXY` | Set to `1` behind a single trusted reverse proxy. The server also detects Railway. |
 
-Try **Rewind** during play. Select an over to review each delivery, use the slider to scrub through the innings, or play the boundaries and wickets with **Highlights only**. The dialog holds a snapshot from the browser's recent delivery history. New live balls continue arriving while it is open. Select **Back to live** to see the latest score.
+**Check AI routing.** Open `/api/matches/demo/state`. The `ai` field reports `local`, `provider` or `rules`. The separate `groq` field reports `off`, `configured`, `ready` or `fallback`. Try “Give me a quick rundown” to exercise question routing. A ready provider can still be skipped for a direct fact lookup or an exhausted request budget. See [AI routing and data boundaries](ARCHITECTURE.md#ai-routing-and-data-boundaries).
 
-**Listen** reads short delivery calls in the commentary tab using browser speech synthesis. It is opt-in and depends on the voices available on that device.
+## API and WebSocket
+
+Send JSON request bodies. Protected endpoints require `Authorization: Bearer <token>`. The only supported match ID is `demo`. In the second table, paths are relative to `/api/matches/demo`.
+
+| Method and path | Access | Request or response |
+| --- | --- | --- |
+| `GET /api/health` | Public | `{"status":"ok"}` |
+| `POST /api/auth/signup` | Public | `{email,password,name}` → `{token,user}`. Password length 6–256, name 1–48. Creates a fan. |
+| `POST /api/auth/login` | Public | `{email,password}` → `{token,user}` |
+| `POST /api/auth/logout` | Signed in | Revokes the current session |
+| `GET /api/matches` | Public | `{matches:[...]}` with scorecards, `seq`, `cycle` and the `next` prediction window |
+
+| Match route | Access | Request or response |
+| --- | --- | --- |
+| `GET /state` | Public | Scorecard, up to 260 deliveries, chat, standings, summaries, AI status, push public key and any personal picks |
+| `GET /balls?since=52` | Public | `{balls:[...]}` in ascending order, strictly after 52 |
+| `POST /predictions` | Signed in | `{innings,over,bucket,cycle?}`. HTTP 409 for closed or duplicate picks |
+| `GET /predictions` | Signed in | Up to 45 recent picks |
+| `GET /leaderboard` | Public | Top 100 by total points, exact picks, then user ID across demo cycles |
+| `GET /chat` | Public | Last 60 messages in chronological order |
+| `POST /chat` | Signed in | `{text}`, 1–300 characters. Five attempts per user per 10 seconds. HTTP 422 for abuse and 429 for rate limits |
+| `POST /ask` | Public | `{question}`, 1–240 characters → `{answer,seq}` |
+| `POST /simulate` | Admin | Advances one random delivery. HTTP 401 without a session or 403 for a fan |
+| `POST /push` | Public | Browser subscription `{endpoint,keys}` or `{endpoint,remove:true}` |
+
+**WebSocket** — connect to `ws://localhost:3000/ws?matchId=demo&since=52` locally. Use `wss://` on the deployed Railway host. Omit `since` for the current snapshot and live events. Use `since=0` to replay the entire log. A `ball` advances the cursor. A `commentary` event updates an existing row by `seq`.
+
+### Try the API from the browser console
+
+Run this on the match page. It subscribes from a known sequence so deliveries arriving between the HTTP read and the socket opening are replayed.
+
+```js
+const base = '/api/matches/demo'
+const { state } = await fetch(base + '/state').then(r => r.json())
+const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+const socket = new WebSocket(protocol + '//' + location.host + '/ws?matchId=demo&since=' + state.seq)
+socket.onmessage = ({ data }) => {
+  const event = JSON.parse(data)
+  if (event.type === 'ball') console.log(event.seq, event.label, event.score)
+}
+```
+
+Run `socket.close()` when finished. For a prediction, read `matches[0].next` immediately before submitting and include its `cycle`, `innings` and `over` alongside your bucket. A wide or no-ball locks the over even before a legal delivery.
+
+## Verification
+
+Build the client before running browser checks. They use installed Chrome through Playwright. Set `CHROME_CHANNEL=msedge` for Edge. Export test settings in the shell because the test scripts run Node directly.
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Legal balls, extras, wickets, innings, chase, loop, prediction uniqueness and settlement, persistent auth and roles, chat, Q&A guardrails and paginated replay |
-| `npm run test:browser` | Built app in installed Chrome at five widths. Exercises signup, prediction, chat, Q&A, keyboard, offline reload and reconnect. Set CHROME_CHANNEL=msedge for Edge. |
-| `npm run test:rewind` | Mobile and desktop replay, highlights, snapshots during live updates, switching innings and three-digit scores at eight widths |
-| `npm run test:ai` | Actual local model or configured environment provider. Checks commentary, top scorer, highlights, friendly messages and abuse. |
-| `npm run smoke` | 50 real WebSocket clients, four live balls each, 1 second latency assertion, disconnect, two missed balls and next live delivery |
-| `npm run test:redis` | Two isolated app instances with one temporary SQLite file. Point TEST_REDIS_URL at a dedicated test Redis, default redis://127.0.0.1:6379. |
+| `npm test` | Scoring, persistence, auth, roles, prediction settlement, rate limits, replay, grounded answers and mocked Groq routing |
+| `npm run test:browser` | Signup, prediction, chat, Q&A, scorecard, keyboard, alert retry, offline reload and reconnect |
+| `npm run test:rewind` | Rolling six-ball feed, over transitions, extras, filters, replay and both innings at eight widths |
+| `node tests/voice.js` | Simulated speech in Chrome, tab changes, manual stop, win margins and tie announcements |
+| `npm run test:ai` | Actual model inference for commentary, summaries and moderation plus a scorer lookup |
+| `npm run smoke` | 50 WebSocket clients, four live deliveries each, latency assertion and reconnect replay |
+| `npm run test:redis` | Two local hubs sharing temporary SQLite storage. Use an isolated Redis via `TEST_REDIS_URL`, default `redis://127.0.0.1:6379`. |
 
-Smoke uses a fresh local server by default. To test your deployed origin, set LIVE_URL to the HTTPS origin without a trailing slash. Use synchronized clocks on the client and server since latency is measured from the server timestamp. Test with a dedicated Redis database and pub/sub namespace isolated from live users.
+The smoke test starts an isolated local server by default. To check a deployment you operate, set `LIVE_URL` to its **direct HTTP or HTTPS origin** without a trailing slash. The [measurement notes](ARCHITECTURE.md#latency-and-capacity) explain the clock adjustment and what this test establishes.
 
-## Contract
+## Deploy
 
-All requests carrying bodies use JSON. Authenticated requests include `Authorization: Bearer <token>`. Passwords are derived with scrypt and a unique random salt. The server stores only a hash of the opaque session token. Sessions expire after seven days and logout revokes the current token.
+**Railway.** Run the [Dockerfile](Dockerfile) as an always-on service. Mount a persistent volume at `/srv/data` and set `DB_PATH=/srv/data/live.sqlite`. The image bundles the verified model at `/srv/models/verified.gguf`. Keep the volume across redeploys or the service will start with a fresh database. SQLite needs no SQL connection URL.
 
-| Route | Behaviour |
-| --- | --- |
-| GET /api/health | Returns `{"status":"ok"}` |
-| POST /api/auth/signup | email, password (6–256 characters), name. Returns token and user |
-| POST /api/auth/login | email and password. Returns token and user |
-| POST /api/auth/logout | Authenticated session revocation |
-| GET /api/matches | matches array with demo, current cards, seq and next prediction window |
-| GET /api/matches/demo/state | UI snapshot with recent balls, cards, chat, leaderboard, summaries and the signed-in fan's picks |
-| GET /api/matches/demo/balls?since=52 | All stored balls with seq greater than 52 in ascending order |
-| WS /ws?matchId=demo&since=52 | Ordered replay followed by a state snapshot and live messages. Omit since for live only |
-| POST /api/matches/demo/predictions | Auth required. Submit innings, over and bucket. Optional cycle prevents a stale pick in a new match. Returns 409 when closed or duplicated |
-| GET /api/matches/demo/predictions | Signed-in fan's most recent 45 picks |
-| GET /api/matches/demo/leaderboard | Top 100 ranked by total points then exact picks across demo loops |
-| GET or POST /api/matches/demo/chat | Read recent messages or submit text (auth required). Five attempts in a sliding ten-second window per user. Abuse returns 422 and excess attempts return 429 |
-| POST /api/matches/demo/ask | question returns answer and the source sequence |
-| POST /api/matches/demo/simulate | Admin only. Advances the simulator by one random delivery |
-| POST /api/matches/demo/push | Browser push subscription. Include remove=true to revoke |
+**Vercel.** [vercel.json](vercel.json) redirects the landing page to Railway and rewrites API requests. The browser opens the WebSocket on the Railway origin. The simulator runs in the Node service.
 
-The demo starts with 52 recorded simulated deliveries so the first screen has a scorecard. Each new ball arrives roughly every 2.5 seconds. Both innings and over are **one-based**. The label 8.3 means the third delivery of over 9. Wides and no-balls add one extra and consume no legal delivery. A wicket is a legal dot. The simulation uses a simplified outcome set without byes, fielding dismissals, free hits or DLS.
-
-Example prediction when the next window is innings 1, over 10.
-
-```json
-{"innings":1,"over":10,"bucket":"6-10"}
-```
-
-Read `matches[0].next` just before submitting. The first delivery, including an extra, closes the window. A SQLite immediate transaction and a composite unique key serialize both writers. Exact buckets earn 10, adjacent 3, opposite 0. An innings-ending partial over settles on actual runs. Unstarted overs are void. No sequence number is reused when a new match begins.
-
-## Walkthrough
-
-**How does reconnect work?** Every accepted ball and its new scorecard commit together before any socket is notified. The client reconnects with its last contiguous sequence. The hub reads pages of 128 ordered records, excluding that socket from broadcasts until the final read. The last read and switch to live run synchronously. A state message restores the full scorecard. The browser checks for gaps, ignores duplicates and refreshes non-ball state on reconnect. Slow sockets are closed above 1 MiB of pending writes and can resume from disk. Chat and leaderboard messages represent live updates and are refreshed from the snapshot.
-
-**How do you prevent invented stats?** Cricket arithmetic runs in server code. The model chooses from supported question intents and only validated intents can invoke a stored-data calculation. Unsupported requests get a refusal. All returned numbers come from the selected snapshot. Commentary begins with an immediate factual line. Constrained generation in the background can replace it with a validated sentence assembled from that delivery's facts. An update has type commentary and the same seq. There is no second ball. Summaries rank three computed facts. Moderation combines pattern checks and classification. A small model can still misclassify language or miss nuanced abuse.
-
-**What breaks at 100,000 fans?** Bandwidth, open socket memory and synchronous fan-out become expensive. For example, 3 KB per update times 100,000 sockets is about 300 MB per delivery before transport overhead. SQLite serializes writes and the unbounded HTTP history query grows with uptime. Redis pub/sub coordinates hubs but provides no durable replay. The single-machine Compose example uses a shared SQLite volume and a database clock check to avoid duplicate ticks. For multi-host production use a durable central log and transactional database, a fenced single simulator leader, partitioned socket gateways, score deltas, cached snapshots, paged archive access, coalesced rankings and separate inference and push queues. Benchmark end-to-end with realistic latency and reconnect bursts.
-
-## Deploy on an always-running machine
-
-For the simplest setup, keep the native Node process running under a process supervisor, persist data/ and proxy HTTP and WebSocket upgrades through the same HTTPS hostname. This preserves the required /api and /ws paths. A sleeping backend pauses the ball clock. A static frontend alone cannot run this simulator.
-
-For two hubs on one Linux VM with Docker Compose, use the included Caddy reverse proxy, Redis and named volume. The image excludes local secrets, databases and model files.
+**Two processes on one Linux host.** The [Compose stack](compose.yaml) runs Caddy, Redis, `api` and `peer` with a shared local volume.
 
 ```sh
 docker compose config --quiet
 docker compose build api
-docker compose run --rm --no-deps api node scripts/model.js
 docker compose up -d --no-build
 docker compose ps
 ```
 
-Skip the model download when using a hosted LLM. By default open [localhost:8080](http://localhost:8080). For a public VM, point your domain to the VM and set SITE_ADDRESS to its hostname, HTTP_PORT=80 and HTTPS_PORT=443 in .env. Open ports 80 and 443 only for web traffic. Leave Redis private. Each API process needs memory for its own CPU model, so use a hosted provider on small hosts. Keep the live-data volume across deploys. To stop, use `docker compose down` without deleting volumes. The stack requires a single host with local storage, not a network share.
+Open [localhost:8080](http://localhost:8080). For a public host configure `SITE_ADDRESS`, `HTTP_PORT=80` and `HTTPS_PORT=443`. The Docker build downloads the model. Each process loads its own worker by default. The supplied Compose environment forwards the generic `LLM_*` settings. To use hybrid mode there, also pass `GROQ_API_KEY` to both services through their shared environment.
 
-## Project map
+## Further reading
 
-- `server/cricket.js` handles scoring and prediction windows. `server/store.js` owns the transactional log and settlement.
-- `server/hub.js` implements fan-out, replay and Redis repair. `server/index.js` hosts the simulator and HTTP routes.
-- `server/ai.js`, `server/model.js` and `server/worker.js` implement validation and inference.
-- `client/` contains the React UI. `public/sw.js` handles offline files and Web Push.
-- The face-off artwork and cricket ball are AI-generated. The portraits represent the teams in this simulation. National flag SVGs use flag-icons. Icons use Lucide. The self-hosted typefaces are Manrope and Barlow Condensed.
+- [Architecture, data model and scaling trade-offs](ARCHITECTURE.md)
+- [Tests](tests/) and [environment template](.env.example)
+
+The face-off artwork and cricket ball are AI-generated. Team portraits illustrate the simulation. Flag SVGs come from flag-icons, interface icons from Lucide, and the main typefaces are Manrope and Barlow Condensed.
 
