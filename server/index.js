@@ -22,6 +22,8 @@ export async function start(env = process.env) {
   const db = store(env.DB_PATH || 'data/live.sqlite', interval)
   const { get, run, all, state, board } = db
   const model = createModel(env)
+  const moderation = model.groq?.forTask('moderation', model) ?? model
+  const summary = model.groq?.forTask('summary', model) ?? model
   const app = express(),
     server = createServer(app)
   const bus = await hub(server, db, env.REDIS_URL)
@@ -89,7 +91,7 @@ export async function start(env = process.env) {
     background(enrich(ball))
     if (ball.inningsEnd)
       background(
-        highlights(model, s.cards.at(-1)).then((items) => {
+        highlights(summary, s.cards.at(-1)).then((items) => {
           run(
             'INSERT OR REPLACE INTO summaries VALUES(?,?,?)',
             s.cycle,
@@ -244,6 +246,7 @@ export async function start(env = process.env) {
         chat: chat(),
         leaderboard: board(),
         ai: model.mode,
+        groq: model.groq?.status ?? 'off',
         publicKey: keys.publicKey,
       })
     }),
@@ -285,7 +288,7 @@ export async function start(env = process.env) {
       return true
     })
     if (!allowed) return fail(res, 429, 'Only 5 messages every 10 seconds. Please wait.')
-    const approved = await moderate(model, text)
+    const approved = await moderate(moderation, text)
     if (approved === null) return fail(res, 503, 'Moderation is busy. Please try again shortly.')
     if (!approved) return fail(res, 422, 'Keep the chat friendly. Please rephrase.')
     const ts = Date.now()

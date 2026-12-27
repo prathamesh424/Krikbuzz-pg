@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
+import { createGroq } from './groq.js'
 
 export function createModel(env) {
   let worker,
@@ -8,7 +9,8 @@ export function createModel(env) {
     serial = 0
   const pending = new Map()
   const decisions = new Map()
-  const remote = env.LLM_BASE_URL && env.LLM_MODEL
+  const groq = createGroq(env)
+  const remote = !groq && env.LLM_BASE_URL && env.LLM_MODEL
   const file = env.MODEL_FILE || 'data/verified.gguf'
   if (!remote && env.LOCAL_AI !== 'off' && existsSync(file)) {
     worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: file })
@@ -29,6 +31,7 @@ export function createModel(env) {
     })
   }
   return {
+    groq,
     get mode() {
       return remote ? 'provider' : ready ? 'local' : 'rules'
     },

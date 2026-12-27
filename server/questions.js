@@ -440,6 +440,36 @@ function queryPeriod(q, card, rows) {
   return range
 }
 
+// The provider selects operations only. It never supplies entities, quantities,
+// SQL or display text. Keep common scoreboard queries off the shared quota.
+async function planQuestion(groq, q, players, metrics) {
+  if (!groq || /\b(50|100|century|fifty|hundred)\b/.test(q) || /\d+\.\d+/.test(q)) return null
+  if (
+    /^(?:what is the |who is the |current )?(?:score|run rate|top scorer|target|current score|last ball)$/.test(
+      q,
+    )
+  )
+    return null
+  if (
+    metrics.length > 1 ||
+    (metrics.length &&
+      /\bhow many\b/.test(q) &&
+      /\b(take|taken|lost|lose|hit|scored|faced|conceded)\b/.test(q))
+  )
+    return null
+  const result = await groq.select(
+    'ask',
+    'Classify an English, Hindi or Hinglish question about this live India vs Australia T20. Use player for named individual figures, leader for rankings, stats for counts, crease for active batters, chase for target and required rate. Role refers to the named team or player. Use bowling for wickets taken, batting for wickets lost. Choose unknown for unrelated, unavailable or predictive questions.',
+    { question: q, players: players.map((p) => p.name) },
+    {
+      intent: [...Object.keys(topics), 'stats', 'unknown', ...(players.length ? ['player'] : [])],
+      metric: ['none', ...Object.keys(measures)],
+      role: ['batting', 'bowling', 'unspecified'],
+    },
+  )
+  return result
+}
+
 async function resolve(model, s, balls, q) {
   if (
     !q ||
@@ -466,7 +496,13 @@ async function resolve(model, s, balls, q) {
     return refusal
   if (metrics.includes('sixes') && !/boundar/.test(q) && metrics.includes('boundaries'))
     metrics.splice(metrics.indexOf('boundaries'), 1)
-  const inferred = await inferStatistic(model, q, metrics, players)
+  const plan = await planQuestion(model.groq, q, players, metrics)
+  if (plan?.intent === 'unknown') return refusal
+  const inferred = plan
+    ? !metrics.length && plan.metric !== 'none'
+      ? plan.metric
+      : null
+    : await inferStatistic(model, q, metrics, players)
   if (inferred && !metrics.includes(inferred)) metrics.unshift(inferred)
   if (metrics.includes('fours') && metrics.includes('sixes') && q.indexOf('four') < q.indexOf('six')) {
     metrics.splice(metrics.indexOf('sixes'), 1)
@@ -474,7 +510,8 @@ async function resolve(model, s, balls, q) {
   }
   const metric = metrics[0] || 'runs'
   const bowling =
-    (metric === 'economy' ||
+    (plan?.role === 'bowling' ||
+      metric === 'economy' ||
       (metric === 'wickets' && players.length && !topics.dismissal.test(q)) ||
       /\b(bowl\w*|took|take|takes|taking|taken|claimed|claim|picked up|bagged|scalps?|economy|economical|econ|conced\w*|leaked|gave away|sent down|breakthroughs?|most wickets|wicket taker|dismissed by|wickets? by)\b/.test(
         q,
@@ -509,7 +546,10 @@ async function resolve(model, s, balls, q) {
   if (range?.error) return range.error
   if (range && !range.rows.length) return 'That part of the innings has yet to be recorded.'
   if (/\d/.test(q) && !range && !innings && !/\b(50|100)\b/.test(q)) return refusal
-  const intent = await interpret(model, q, players, metrics, range)
+  let intent = plan?.intent ?? (await interpret(model, q, players, metrics, range))
+  if (intent === 'stats' && players.length) intent = 'player'
+  if (intent === 'score' && range) intent = 'stats'
+  if (intent === 'stats' && metric === 'runs' && !range && !players.length) intent = 'score'
   const cards = scoped || range ? [card] : s.cards
   const rows = range?.rows || (scoped ? inningRows : balls)
   const suffix = range ? ' ' + range.label : ''
