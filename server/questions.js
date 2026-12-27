@@ -516,8 +516,8 @@ async function resolve(model, s, balls, q) {
   if (range?.individual) return rows.map(eventLine).join(' ')
   const snapshot = card.team + ' ' + card.runs + '/' + card.wickets + ' after ' + card.overs + ' overs.'
 
-  if (/(50|100|half century|century|fifty|hundred)/.test(q) && !range) {
-    const milestone = /(50|half century|fifty)/.test(q) ? 50 : 100
+  if (/\b(50|100|half century|century|fifty|hundred)\b/.test(q) && !range) {
+    const milestone = /\b(50|half century|fifty)\b/.test(q) ? 50 : 100
     const qualified = cards
       .flatMap((c) => c.batters)
       .filter(

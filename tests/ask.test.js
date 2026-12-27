@@ -24,6 +24,7 @@ test('Natural questions combine periods, players, teams and statistics', async (
   assert.equal(await ask('Tell me a joke', '1234'), refusal)
   assert.equal(await ask('How many runs has Dhoni scored?'), refusal)
   assert.match(await ask('Who has gone big the most?', 'sixes hit over the rope'), /Rohit Sharma.*1 six/)
+  assert.match(await ask('Has anyone made a fifty yet?'), /No matching batter has reached 50/)
   assert.match(await ask('How did Yadav do?'), /Which player/)
 })
 
