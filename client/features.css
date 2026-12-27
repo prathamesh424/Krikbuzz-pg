@@ -1,0 +1,467 @@
+.score {
+  --side: var(--blue);
+}
+.score.innings2 {
+  --side: var(--gold);
+}
+.score .team.active .nation strong {
+  color: var(--side);
+}
+.matchTools,
+.toolButtons,
+.insight,
+.odds,
+.historyHead,
+.options span,
+.personal span,
+.badge,
+.star,
+.reportActions,
+.chartMode,
+.scoreLines > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.matchTools,
+.insight {
+  border-top: 1px solid var(--color-rule);
+  font-size: 13px;
+  color: var(--sub);
+  padding: 0 28px;
+}
+.matchTools {
+  min-height: 48px;
+  gap: 32px;
+}
+.matchTools b,
+.standSplit b,
+.insight strong {
+  color: var(--color-ink);
+}
+.matchTools svg {
+  color: var(--side);
+}
+.toolButtons {
+  margin-left: auto;
+  gap: 2px;
+}
+.toolButtons svg {
+  color: inherit;
+}
+.standPeek,
+.forecastPeek {
+  min-height: 42px;
+}
+.splitLine {
+  display: flex;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--stroke);
+  height: 5px;
+}
+.splitLine i:first-child {
+  background: var(--blue);
+}
+.splitLine i + i {
+  background: var(--gold);
+}
+.matchTools .splitLine {
+  width: 88px;
+}
+.standPeek .splitLine {
+  margin-left: 4px;
+}
+.standPeek .splitLine i:first-child,
+.standSplit .splitLine i:first-child {
+  background: var(--color-accent);
+}
+.standPeek .splitLine i + i,
+.standSplit .splitLine i + i {
+  background: var(--purple);
+}
+.insight {
+  background: var(--layer);
+  padding-block: 10px;
+  min-height: 42px;
+}
+.insight svg {
+  color: var(--purple);
+  flex: none;
+}
+.insight strong {
+  white-space: nowrap;
+  margin-right: 6px;
+  font-weight: 700;
+}
+.insight.milestone svg,
+.milestone strong {
+  color: var(--gold);
+}
+.focused.wrap {
+  max-width: 960px;
+}
+.focused .columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.focused footer,
+.focused .insight:not(.milestone),
+.miniScore {
+  display: none;
+}
+.odds {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.odds span:first-child,
+.standSplit .row span:first-child {
+  color: var(--blue);
+}
+.odds span:last-child {
+  color: var(--gold);
+}
+.options select,
+.chartMode select {
+  border: 0;
+  color: inherit;
+  background: var(--panel);
+  font: inherit;
+  cursor: pointer;
+}
+.options select {
+  background: var(--layer);
+  border-radius: 8px;
+  padding: 8px;
+}
+.options input[type='checkbox'] {
+  margin: 0;
+  min-height: 0;
+  width: 21px;
+  height: 21px;
+  accent-color: var(--color-accent);
+}
+.options p,
+.report small,
+.awards p,
+.numbers p,
+.standSplit small {
+  font-size: 13px;
+  color: var(--sub);
+}
+.numbers h3 {
+  font-size: 16px;
+  margin: 22px 0 12px;
+}
+.numbers .pulse {
+  padding: 16px 0 0;
+  margin-top: 20px;
+  border: 0;
+  border-top: 1px solid var(--stroke);
+  border-radius: 0;
+}
+.numbers .odds {
+  font-size: 14px;
+}
+.numbers .odds .splitLine {
+  flex: 1;
+  height: 8px;
+}
+.standSplit {
+  font-size: 13px;
+}
+.standSplit b,
+.badge small,
+.star strong {
+  display: block;
+}
+.standSplit .splitLine {
+  height: 8px;
+  margin: 10px 0;
+}
+.standSplit .row span:first-child {
+  color: var(--color-accent);
+}
+.standSplit .row span:last-child {
+  color: var(--purple);
+  text-align: right;
+}
+.personal {
+  justify-content: space-between;
+  display: flex;
+  width: 100%;
+  color: var(--sub);
+  font-size: 12px;
+  padding-top: 12px;
+}
+.personal svg {
+  color: var(--color-accent);
+}
+.personal span {
+  gap: 4px;
+}
+.personal + .note {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.badge,
+.star {
+  gap: 12px;
+}
+.badge {
+  border-top: 1px solid var(--stroke);
+  padding-top: 14px;
+  color: var(--sub);
+}
+.badge small {
+  color: var(--color-muted);
+}
+.badge svg:last-child {
+  width: 17px;
+  margin-left: auto;
+}
+.badge.earned svg,
+.star svg {
+  color: var(--color-accent);
+}
+.board:not(.full) li {
+  padding: 8px 0;
+}
+.chartMode {
+  gap: 6px;
+  font-size: 16px;
+}
+.chartMode select {
+  letter-spacing: -0.03em;
+  max-width: 100%;
+  font-size: 16px;
+}
+.chartMode svg {
+  flex: none;
+}
+.curve {
+  height: 134px;
+  margin-top: 13px;
+  position: relative;
+}
+.curve svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.curve button {
+  position: absolute;
+  translate: -50% -50%;
+  width: min(4.9%, 16px);
+  min-height: 0;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+}
+.curve button:hover,
+.curve button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+}
+.scoreLines > div {
+  font-size: 16px;
+  border-bottom: 1px solid var(--stroke);
+  padding: 10px 0;
+}
+.scoreLines b {
+  margin-left: auto;
+}
+.scoreLines span:last-child {
+  font-size: 13px;
+  color: var(--sub);
+  width: 64px;
+  text-align: right;
+}
+.report {
+  --winner: var(--blue);
+}
+.reportHero svg {
+  display: block;
+  margin: auto;
+}
+.report.goldWin {
+  --winner: var(--gold);
+}
+.report.tied {
+  --winner: var(--color-accent);
+}
+.reportHero {
+  background: radial-gradient(
+    ellipse at top,
+    color-mix(in srgb, var(--winner) 18%, transparent),
+    transparent 72%
+  );
+  color: var(--winner);
+  text-align: center;
+  margin: 16px calc(-1 * var(--pad)) 0;
+  padding: 20px 10px 8px;
+}
+.reportHero h3 {
+  font-size: 24px;
+  margin-top: 10px;
+  line-height: 1.18;
+}
+.report .star {
+  margin: 16px 0 6px;
+}
+.star b {
+  margin-left: auto;
+  font-size: 13px;
+  text-align: right;
+}
+.report ul {
+  margin: 16px 0;
+  padding-left: 18px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.report li + li {
+  margin-top: 4px;
+}
+.report li::marker {
+  color: var(--winner);
+}
+.report p {
+  font-size: 14px;
+}
+.reportActions {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.reportActions button {
+  flex: 1;
+  white-space: nowrap;
+  min-height: 44px;
+}
+.reportActions small {
+  order: 3;
+  width: 100%;
+}
+.reportActions button.primary {
+  padding: 0 12px;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reportHero svg,
+  .milestone svg {
+    animation: salute 0.55s ease-out;
+  }
+  @keyframes salute {
+    from {
+      transform: scale(0.6) rotate(-12deg);
+    }
+    65% {
+      transform: scale(1.15) rotate(5deg);
+    }
+  }
+}
+@media (max-width: 940px) {
+  .miniScore {
+    display: flex;
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 12;
+    padding: 10px 8px;
+    gap: 12px;
+    background: var(--top);
+    border-bottom: 1px solid var(--stroke);
+    font-size: 13px;
+    min-height: 44px;
+  }
+  .miniScore svg {
+    color: var(--color-accent);
+  }
+  .miniScore span {
+    color: var(--sub);
+  }
+  .matchTools,
+  .insight {
+    padding-inline: var(--pad);
+  }
+  .matchTools {
+    gap: 14px;
+  }
+  .matchTools .splitLine {
+    width: 52px;
+  }
+  .matchTools .forecastPeek > span:first-of-type:not(:only-of-type) {
+    display: none;
+  }
+  html {
+    scroll-padding-top: 52px;
+  }
+}
+@media (max-width: 740px) {
+  .matchTools {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 4px;
+    padding-block: 6px;
+    font-size: 12px;
+  }
+  .toolButtons {
+    grid-row: 1/3;
+    grid-column: 2;
+    gap: 0;
+  }
+  .toolButtons button.icon {
+    width: 36px;
+  }
+  .standPeek,
+  .forecastPeek {
+    justify-content: flex-start;
+    gap: 6px;
+    min-height: 28px;
+  }
+  .matchTools .odds {
+    gap: 5px;
+  }
+  .matchTools .odds .splitLine {
+    width: 34px;
+  }
+  .insight {
+    font-size: 12px;
+    gap: 6px;
+    align-items: flex-start;
+  }
+  .insight strong {
+    display: none;
+  }
+  .insight svg {
+    margin-top: 1px;
+  }
+  .chartKey span {
+    gap: 4px;
+  }
+}
+@media (max-width: 410px) {
+  .matchTools .standPeek .splitLine,
+  .matchTools .odds .splitLine,
+  .chartMode svg {
+    display: none;
+  }
+  .matchTools .odds span + span {
+    margin-left: 4px;
+  }
+  .toolButtons button.icon {
+    width: 32px;
+  }
+  .matchTools .forecastPeek > svg:last-child {
+    display: none;
+  }
+  .miniScore {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .chartKey {
+    font-size: 11px;
+  }
+  .reportActions button {
+    font-size: 13px;
+  }
+}

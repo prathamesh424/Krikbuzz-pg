@@ -17,6 +17,7 @@ import {
 import india from 'flag-icons/flags/4x3/in.svg'
 import australia from 'flag-icons/flags/4x3/au.svg'
 import { overs, rate } from '../server/cricket'
+import { hindi, spokenResult } from './language'
 
 export function Ball({ value }) {
   return (
@@ -68,7 +69,7 @@ function SportIcon({ bat }) {
     </svg>
   )
 }
-export function Score({ s, status, last }) {
+export function Score({ s, status, last, children }) {
   const c = s.cards.at(-1),
     a = c.batters[c.striker],
     b = c.batters[c.partner],
@@ -83,7 +84,7 @@ export function Score({ s, status, last }) {
   return (
     <section
       aria-label="Live scoreboard"
-      className={'panel score' + (impact ? ' impact' + last.outcome : '')}
+      className={'panel score innings' + s.innings + (impact ? ' impact' + last.outcome : '')}
     >
       <div className="art">
         <h1 className="visually-hidden">India vs Australia</h1>
@@ -219,6 +220,7 @@ export function Score({ s, status, last }) {
           </div>
         </div>
       </div>
+      {children}
     </section>
   )
 }
@@ -260,7 +262,7 @@ function deliveryCall(item) {
 }
 
 // The match owns playback. Tabs only render the control.
-export function useMatchVoice(data, live) {
+export function useMatchVoice(data, live, language) {
   const [on, toggle] = useState(false)
   const [error, fail] = useState(false)
   const session = useRef(null)
@@ -282,13 +284,16 @@ export function useMatchVoice(data, live) {
     if (!result && state.cycle !== current.cycle) return stop()
     if (!result && (!live || !ball || ball.cycle !== current.cycle || ball.seq <= current.seq)) return
     const item = result ? final : ball
-    const call = item && item.seq > current.seq ? deliveryCall(item) : ''
+    const hi = language === 'hi'
+    const call = item && item.seq > current.seq ? (hi ? hindi(item, true) : deliveryCall(item)) : ''
     if (item) current.seq = item.seq
     current.finishing = Boolean(result)
     const margin =
       result && result.replace(/\b1 (runs|wickets)\b/, (_, unit) => '1 ' + unit.slice(0, -1))
-    const speech = new SpeechSynthesisUtterance(result ? (call + ' ' + margin + '.').trim() : call)
-    speech.lang = 'en-IN'
+    const speech = new SpeechSynthesisUtterance(
+      result ? (call + ' ' + (hi ? spokenResult(result) : margin + '.')).trim() : call,
+    )
+    speech.lang = hi ? 'hi-IN' : 'en-IN'
     speech.rate = 1.12
     function finish() {
       if (session.current !== current) return
@@ -450,7 +455,7 @@ function OverHistory({ overs, selected, choose }) {
   )
 }
 
-export function Feed({ data, rewind, voice }) {
+export function Feed({ data, rewind, voice, language }) {
   const [filter, setFilter] = useState('All balls')
   const [selection, select] = useState(null)
   const head = useRef(null)
@@ -538,7 +543,9 @@ export function Feed({ data, rewind, voice }) {
                   {b.bowler} to {b.batter},{' '}
                   <span className={'text' + b.outcome}>{labels[b.outcome]}</span>
                 </h3>
-                <p>{b.commentary}</p>
+                <p lang={language === 'hi' ? 'hi' : 'en'}>
+                  {language === 'hi' ? hindi(b) : b.commentary}
+                </p>
               </div>
               <button
                 className="icon replayBall"

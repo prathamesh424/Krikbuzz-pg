@@ -13,6 +13,9 @@ import {
   LogOut,
   Bell,
   ChevronRight,
+  Flame,
+  Crown,
+  Award,
 } from 'lucide-react'
 import { api } from './live'
 import { buckets, predictionWindow } from '../server/cricket'
@@ -262,12 +265,66 @@ export function Alerts({ close, publicKey }) {
     </Modal>
   )
 }
+function Record({ profile, leaderboard, user }) {
+  const [expanded, expand] = useState(false)
+  const p = profile || {}
+  const accuracy = p.played ? Math.round((p.correct / p.played) * 100) + '%' : '—'
+  const position = leaderboard.findIndex((entry) => entry.id === user.id)
+  const rank = position >= 0 ? position + 1 : p.rank
+  const badges = [
+    [Flame, 'Hot Streak', '3 exact picks in a row', p.best >= 3],
+    [Target, 'Cricket Expert', '10 exact picks', p.correct >= 10],
+    [Crown, 'Table Topper', 'Lead after settlement', p.led],
+    [Award, 'Centurion', '100 points', p.points >= 100],
+  ]
+  return (
+    <>
+      <button
+        className="personal"
+        onClick={() => expand(true)}
+        aria-label="View prediction achievements"
+      >
+        <span>
+          <Flame size={15} />
+          {p.streak || 0} streak
+        </span>
+        <span>{accuracy} exact</span>
+        <span>
+          {rank ? '#' + rank : 'Unranked'} <ChevronRight size={15} />
+        </span>
+      </button>
+      {expanded && (
+        <Modal title="Your predictions" close={() => expand(false)}>
+          <div className="stack awards">
+            <p>
+              {p.points || 0} pts · {p.correct || 0} of {p.played || 0} exact · Best streak {p.best || 0}
+            </p>
+            {badges.map(([Icon, name, description, earned]) => (
+              <div key={name} className={'badge' + (earned ? ' earned' : '')}>
+                <Icon />
+                <div>
+                  <strong>{name}</strong>
+                  <small>{description}</small>
+                </div>
+                {earned ? <Check aria-label="Earned" /> : <LockKeyhole aria-label="Locked" />}
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
 export function Predict({ data, open, refresh, live }) {
   const [pick, select] = useState(''),
     [help, toggle] = useState(false),
     [error, fail] = useState(''),
     [busy, wait] = useState(false)
   const next = predictionWindow(data.state)
+  useEffect(() => {
+    select('')
+    fail('')
+  }, [next.cycle, next.innings, next.over])
   const found = data.picks.find(
     (p) => p.cycle === next.cycle && p.innings === next.innings && p.over === next.over,
   )
@@ -345,6 +402,7 @@ export function Predict({ data, open, refresh, live }) {
         )}
       </button>
       {error && <p role="alert">{error}</p>}
+      {data.user && <Record user={data.user} profile={data.profile} leaderboard={data.leaderboard} />}
       {previous && (
         <p className="note">
           Over {previous.over} earned you {previous.points} points.
@@ -372,7 +430,7 @@ export function Board({ data, full = false }) {
         <p className="empty">No predictions yet. Lock a pick to join the leaderboard.</p>
       ) : (
         <ol>
-          {data.leaderboard.slice(0, full ? 100 : 5).map((u, i) => (
+          {data.leaderboard.slice(0, full ? 100 : 3).map((u, i) => (
             <li key={u.id}>
               <span className="rank">{i + 1}</span>
               <span className="avatar">{u.name[0]}</span>

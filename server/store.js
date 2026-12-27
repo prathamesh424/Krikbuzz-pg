@@ -59,10 +59,43 @@ export function store(path, interval) {
     }
     return balls.reverse()
   }
+  // Maintain standings once per settled over instead of scanning every pick per client.
+  const settleStats = (cycle, innings, num) => {
+    const result = run(
+      `INSERT INTO standings(user,points,played,correct,streak,best)
+      SELECT user,points,1,points=10,points=10,points=10 FROM predictions
+      WHERE cycle=? AND innings=? AND num=? AND points IS NOT NULL
+      ON CONFLICT(user) DO UPDATE SET points=standings.points+excluded.points,
+      played=played+1,correct=correct+excluded.correct,
+      streak=(streak+1)*excluded.correct,best=max(best,(streak+1)*excluded.correct)`,
+      cycle,
+      innings,
+      num,
+    )
+    if (result.changes)
+      run(`UPDATE standings SET led=1 WHERE led=0 AND user=(
+      SELECT user FROM standings WHERE played>0 ORDER BY points DESC,correct DESC,user LIMIT 1)`)
+  }
+  transaction(() => {
+    if (get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='standings'")) return
+    db.exec(`CREATE TABLE standings(user INTEGER PRIMARY KEY REFERENCES users,points INTEGER DEFAULT 0,
+      played INTEGER DEFAULT 0,correct INTEGER DEFAULT 0,streak INTEGER DEFAULT 0,best INTEGER DEFAULT 0,led INTEGER DEFAULT 0);
+      CREATE INDEX ranking ON standings(points DESC,correct DESC,user);`)
+    for (const row of all(
+      'SELECT DISTINCT cycle,innings,num FROM predictions WHERE points IS NOT NULL ORDER BY cycle,innings,num',
+    ))
+      settleStats(row.cycle, row.innings, row.num)
+  })
   const board = () =>
-    all(`SELECT users.id,users.name,coalesce(sum(points),0) points,
-    count(points) played,sum(CASE WHEN points=10 THEN 1 ELSE 0 END) correct
-    FROM predictions JOIN users ON users.id=user GROUP BY user ORDER BY points DESC,correct DESC,users.id LIMIT 100`)
+    all(`SELECT users.id,users.name,points,played,correct FROM standings
+    JOIN users ON users.id=user ORDER BY points DESC,correct DESC,user LIMIT 100`)
+  const profile = (id) =>
+    get(
+      `SELECT s.*, 1+(SELECT count(*) FROM standings
+    WHERE points>s.points OR (points=s.points AND (correct>s.correct OR (correct=s.correct AND user<s.user)))) AS rank
+    FROM standings s WHERE s.user=?`,
+      id,
+    )
   function writeDelivery(force, ts, outcome) {
     const saved = get('SELECT * FROM state WHERE id=1')
     if (!force && saved && ts - saved.ts < interval) return
@@ -85,6 +118,7 @@ export function store(path, interval) {
           bucket,
         )
       }
+      settleStats(...key)
       if (ball.inningsEnd)
         run('DELETE FROM predictions WHERE cycle=? AND innings=? AND points IS NULL', s.cycle, s.innings)
     }
@@ -171,5 +205,5 @@ export function store(path, interval) {
       if (!result.changes) return 'You already predicted this over.'
     })
   }
-  return { db, transaction, run, get, all, state, after, matchBalls, tick, board, predict }
+  return { db, transaction, run, get, all, state, after, matchBalls, tick, board, predict, profile }
 }

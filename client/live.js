@@ -52,7 +52,7 @@ export function useLive() {
         }),
       )
     } catch {}
-  }, [data])
+  }, [data?.state, data?.balls, data?.summaries, data?.ai])
   useEffect(() => {
     let closed = false,
       ws,
@@ -130,9 +130,10 @@ export function useLive() {
             set((d) => ({ ...d, leaderboard: e.leaderboard }))
             if (e.settled && localStorage.token)
               api('/predictions')
-                .then(({ picks }) => set((d) => ({ ...d, picks })))
+                .then(({ picks, profile }) => set((d) => ({ ...d, picks, profile })))
                 .catch(() => {})
           }
+          if (e.type === 'insight') set((d) => ({ ...d, insight: e.insight }))
           if (e.type === 'chat')
             set((d) => ({
               ...d,

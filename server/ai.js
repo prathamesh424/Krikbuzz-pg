@@ -155,3 +155,94 @@ export async function highlights(model, c) {
     .map((k) => facts[k])
 }
 export { answer, refusal } from './questions.js'
+
+// One shared decision per completed over. Only the supplied facts can be published.
+export async function overInsight(model, card, balls, target = null) {
+  const last = balls.at(-1)
+  const start = Math.max(1, last.over - 4)
+  const recent = balls.filter((b) => b.over >= start)
+  const runs = recent.reduce((n, b) => n + b.runs, 0)
+  const lost = recent.filter((b) => b.wicket).length
+  const facts = {
+    form:
+      card.team +
+      ' scored ' +
+      runs +
+      ' for ' +
+      lost +
+      ' in ' +
+      (start === last.over ? 'over ' + start : 'overs ' + start + '–' + last.over) +
+      '.',
+    peak:
+      'Best over for ' +
+      card.team +
+      ' so far: ' +
+      card.bestOver.runs +
+      ' runs in over ' +
+      card.bestOver.over +
+      '.',
+  }
+  const gap = balls
+    .slice(balls.findLastIndex((b) => b.outcome === 4 || b.outcome === 6) + 1)
+    .filter((b) => b.legal).length
+  if (gap >= 8) facts.drought = card.team + ' went ' + gap + ' balls without a boundary.'
+  if (target && card.legalBalls < 120) {
+    const required = ((target - card.runs) * 6) / (120 - card.legalBalls)
+    facts.chase =
+      'After ' +
+      last.over +
+      ' overs, Australia needed ' +
+      required.toFixed(2) +
+      ' per over at a current rate of ' +
+      card.runRate.toFixed(2) +
+      '.'
+  }
+  const previous = balls.find((b) => b.over === last.over - 1 && b.overEnd)
+  if (previous && Math.abs(last.overRuns - previous.overRuns) >= 8) {
+    facts.swing =
+      'Over ' +
+      last.over +
+      ' brought ' +
+      last.overRuns +
+      ' runs after ' +
+      previous.overRuns +
+      ' in the previous over.'
+  }
+  const economical = card.bowlers
+    .filter((p) => p.balls >= 6)
+    .sort((a, b) => a.runs / a.balls - b.runs / b.balls)[0]
+  if (economical)
+    facts.bowling =
+      economical.name +
+      ' had the best economy at ' +
+      ((6 * economical.runs) / economical.balls).toFixed(2) +
+      ' runs per over (min. 6 balls).'
+  for (const p of card.batters.filter((p) => !p.out)) {
+    const left = (p.runs >= 50 ? 100 : 50) - p.runs
+    if (left > 0 && left <= 8)
+      facts.milestone =
+        p.name +
+        ' was ' +
+        left +
+        ' away from ' +
+        (p.runs >= 50 ? 100 : 50) +
+        ' at the end of over ' +
+        last.over +
+        '.'
+  }
+  const pick =
+    model.mode === 'local'
+      ? await model.choose('Select the most newsworthy cricket insight.', facts, Object.keys(facts))
+      : ''
+  const ai = Object.hasOwn(facts, pick)
+  return {
+    seq: last.seq,
+    cycle: last.cycle,
+    innings: last.innings,
+    over: last.over,
+    ai,
+    text: ai
+      ? facts[pick]
+      : facts.milestone || facts.swing || facts.drought || facts.chase || facts.form,
+  }
+}

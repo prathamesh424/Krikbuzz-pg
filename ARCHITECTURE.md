@@ -97,6 +97,7 @@ If 55 has already committed when the hub reads the log, it can arrive in replay 
 | `state`, `balls` | One current JSON snapshot and timestamp. Delivery JSON keyed by integer `seq`. Commentary can be updated under the same key. |
 | `users`, `sessions` | Unique email, name, role and salted password digest. Sessions store the token hash, owner and expiry. |
 | `predictions` | Primary key `(user, cycle, innings, num)` where `num` is the over. A null points value means pending. |
+| `standings` | Indexed totals, accuracy counts, current and best streaks, and whether a fan has led after settlement |
 | `chat`, `attempts` | Accepted messages and timestamps for the per-user sliding limit |
 | `summaries` | Three highlights keyed by cycle and innings |
 | `push`, `config` | Push subscriptions keyed by endpoint and the generated VAPID key pair |
@@ -117,6 +118,8 @@ Both the prediction insert and simulator tick take an immediate write transactio
 
 A partial final over settles on runs actually scored. Unstarted picks for the ended innings are removed. Standings aggregate points across all cycles and break ties by exact picks, then user ID.
 
+The first startup with the standings table builds it from historical settlements in order. Each future settlement updates only participating users in the same transaction as the ball. A streak counts consecutive exact picks among submitted predictions. Badges record three consecutive exact picks, ten lifetime exact picks, first place after settlement and 100 points.
+
 ### Authentication and chat
 
 Signup creates a fan. Startup can provision a new admin through environment variables. The admin route checks the role loaded from the database on the server. Passwords use scrypt with a random 16-byte salt. The API issues a random 32-byte opaque token and stores its SHA-256 digest. Sessions expire in seven days or on logout. The browser keeps its token in local storage, so scripts running on the origin must be trusted.
@@ -133,6 +136,7 @@ The server owns the score. A model can choose how to interpret a question or whi
 | Ask the match | [questions.js](server/questions.js) extracts players, team, time range, role and metric. Selected questions can use a Groq plan or local classification. | The server calculates counts, rankings, rates and matchups from the scorecards and deliveries at the answer sequence. It can request clarification for ambiguous names or refuse unsupported questions. |
 | Moderation | Obvious abuse and known benign phrases are checked first. Remaining text goes to a classifier. | Only a recognized allow decision permits publication. A missing decision fails closed. |
 | Innings summary | The model selects which of three facts leads. | The scorer supplies batting figures, wicket figures and the most productive over. All three facts remain available if inference fails. |
+| Proactive insight | One local choice per completed nonfinal over, with a deterministic fallback. | The server computes candidate facts, saves the latest selection and publishes one shared `insight` event. No per-viewer model calls. |
 
 **Example.** For “How many wickets did Australia take?” the relevant card is India's batting innings. For “How many wickets did Australia lose?” it is Australia's batting innings. Before Australia bats, the latter question reports that the innings has yet to begin. [The regression tests](tests/ask.test.js) cover both directions.
 
@@ -148,6 +152,10 @@ The API captures the current `cycle` and `seq` before awaiting inference. `match
 A valid classification can still select the wrong statistic. The guardrails constrain the source of the figures. They cannot guarantee correct interpretation of every phrasing or perfect moderation.
 
 ## Browser state, replay and alerts
+
+[Client calculations](client/metrics.js) reuse the simulator's weighted draw list. Each new score sequence triggers 1,000 seeded finishes. The first innings shows the mean final score. In the chase the client compares simulated totals with the target to estimate wins and ties. It can simulate beyond the winning run because the score never decreases. These estimates describe the demo and ignore real-world player form.
+
+The current partnership starts after the most recent wicket. Extras count toward the stand and stay separate from batter contributions. The final report freezes the completed scorecards. Player of the match uses one point per run and 25 per wicket, with runs breaking ties. The [image exporter](client/share.js) loads on demand and uses a browser canvas. Hindi delivery descriptions use local templates and browser speech synthesis.
 
 | Component | Responsibility |
 | --- | --- |
@@ -196,7 +204,7 @@ The first things to measure are outbound bandwidth, per-socket memory, compressi
 | Fan-out | One loop walks each hub's sockets and sends full state | Partition gateways by match, send deltas and serve cached snapshots |
 | Persistence and replay | Synchronous SQLite writes and unbounded HTTP history after `since` | Move to a transactional shared database and durable ordered stream, page archive reads and control replay rates |
 | Duplicate simulation | Local database locking coordinates writers on one host | Elect one simulator per match with fencing to reject stale writers |
-| Leaderboard | Aggregate across prediction history on request and settlement | Maintain incremental standings and coalesce updates |
+| Leaderboard | Indexed totals with individual rank queries and top-100 broadcasts | Cache ranks, coalesce broadcasts and stagger client refreshes |
 | AI and notifications | Per-process budgets, worker queues and push batches | Share quotas, isolate background work and monitor queue age |
 
 ## Walkthrough checkpoints

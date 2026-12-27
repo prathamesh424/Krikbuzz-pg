@@ -9,7 +9,7 @@ import { store } from './store.js'
 import { hub } from './hub.js'
 import { buckets, predictionWindow, teams } from './cricket.js'
 import { createModel } from './model.js'
-import { comment, answer, moderate, highlights } from './ai.js'
+import { comment, answer, moderate, highlights, overInsight } from './ai.js'
 
 const hash = (x) => createHash('sha256').update(x).digest('hex')
 const derive = (password, salt) =>
@@ -71,7 +71,8 @@ export async function start(env = process.env) {
       const source = model.mode
       const update = run(
         "UPDATE balls SET json=? WHERE seq=? AND json_extract(json,'$.source')='rules'",
-        JSON.stringify({ ...ball, commentary, source }), ball.seq,
+        JSON.stringify({ ...ball, commentary, source }),
+        ball.seq,
       )
       if (update.changes) publish({ type: 'commentary', seq: ball.seq, commentary, source })
     } finally {
@@ -81,7 +82,9 @@ export async function start(env = process.env) {
   // Recover warm-up, overload and restart gaps from disk, one job at a time.
   const recovery = setInterval(() => {
     if (pending.size || model.mode === 'rules') return
-    const row = get("SELECT json FROM balls WHERE json_extract(json,'$.source')='rules' ORDER BY seq DESC LIMIT 1")
+    const row = get(
+      "SELECT json FROM balls WHERE json_extract(json,'$.source')='rules' ORDER BY seq DESC LIMIT 1",
+    )
     if (row) background(enrich(JSON.parse(row.json)))
   }, 1200)
   function tick(force) {
@@ -93,6 +96,21 @@ export async function start(env = process.env) {
       publish({ type: 'leaderboard', settled: true, leaderboard: board() })
     if (ball.wicket) background(push(ball))
     background(enrich(ball))
+    if (ball.overEnd && !ball.inningsEnd) {
+      const rows = db.matchBalls(s).filter((b) => b.innings === s.innings)
+      background(
+        overInsight(model, s.cards.at(-1), rows, s.innings === 2 ? s.cards[0].runs + 1 : null).then(
+          (insight) => {
+            const saved = run(
+              `INSERT INTO config VALUES('insight',?) ON CONFLICT(key) DO UPDATE SET json=excluded.json
+          WHERE json_extract(config.json,'$.seq') < json_extract(excluded.json,'$.seq')`,
+              JSON.stringify(insight),
+            )
+            if (saved.changes) publish({ type: 'insight', insight })
+          },
+        ),
+      )
+    }
     if (ball.inningsEnd)
       background(
         highlights(summary, s.cards.at(-1)).then((items) => {
@@ -231,7 +249,9 @@ export async function start(env = process.env) {
       'SELECT cycle,innings,num AS over,bucket,points FROM predictions WHERE user=? ORDER BY cycle DESC,innings DESC,num DESC LIMIT 45',
       user.id,
     )
-  routes.get('/predictions', auth, (req, res) => res.json({ picks: predictionsFor(req.user) }))
+  routes.get('/predictions', auth, (req, res) =>
+    res.json({ picks: predictionsFor(req.user), profile: db.profile(req.user.id) }),
+  )
   routes.get('/state', (req, res) =>
     db.transaction(() => {
       const s = state(),
@@ -245,6 +265,8 @@ export async function start(env = process.env) {
         state: s,
         user,
         picks,
+        profile: user && db.profile(user.id),
+        insight: JSON.parse(get("SELECT json FROM config WHERE key='insight'")?.json || 'null'),
         summaries,
         balls: db.after(Math.max(0, s.seq - 260)),
         chat: chat(),

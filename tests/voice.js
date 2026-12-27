@@ -80,7 +80,15 @@ try {
     play(outcome === 0 ? 'W' : outcome)
     assert.ok(state.result)
     await page.waitForFunction((text) => window.calls.at(-1).endsWith(text), expected)
+    const report = page.getByRole('dialog', { name: 'Match report' })
+    await report.waitFor()
+    assert.equal(await report.locator('.reportHero h3').textContent(), expected.slice(0, -1))
     play(6)
+    await page.waitForFunction(() =>
+      document.querySelector('.team0 .bigscore').textContent.includes('6/'),
+    )
+    assert.equal(await report.locator('.reportHero h3').textContent(), expected.slice(0, -1))
+    await report.getByRole('button', { name: 'Join next match' }).click()
     await click('Commentary')
     await pressed(true)
     assert.equal(await page.evaluate(() => window.cancels), 1)

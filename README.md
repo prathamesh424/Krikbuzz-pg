@@ -24,6 +24,19 @@ The demo runs continuously under match ID **`demo`**. Each match gets a new `cyc
 
 Speech and push depend on browser support and permissions. Web Push and service workers require HTTPS or localhost. The offline view is a saved snapshot. Posting, predicting and asking questions require a connection.
 
+## Match tools
+
+| Control | What it does |
+| --- | --- |
+| Partnership and forecast | Open the batter split, extras and first-innings projection or chase odds. The estimate uses 1,000 simulated finishes in the browser. |
+| Chart menu | Switch between runs per over, cumulative scores and chase rates. Select a point to rewind. |
+| Match settings | Choose English or Hindi commentary and enable wicket vibration on supported devices. Hindi playback needs a Hindi voice. |
+| Focus and share | Hide side panels or save a 1080 × 1080 scorecard. The browser creates the image locally. |
+| Prediction record | Check personal accuracy, streaks, rank and four achievement badges. |
+| Match report | Review the result, both scores, three highlights, player of the match and your picks while the next game starts. |
+
+The insight below the score is shared with all viewers. On a phone, scrolling beyond the scoreboard reveals a compact score bar. Tap it to return to the top.
+
 ## Run locally
 
 Use Node.js 22.20 or newer and npm. These commands run from the project root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
@@ -75,7 +88,7 @@ Send JSON request bodies. Protected endpoints require `Authorization: Bearer <to
 | `GET /state` | Public | Scorecard, up to 260 deliveries, chat, standings, summaries, AI status, push public key and any personal picks |
 | `GET /balls?since=52` | Public | `{balls:[...]}` in ascending order, strictly after 52 |
 | `POST /predictions` | Signed in | `{innings,over,bucket,cycle?}`. HTTP 409 for closed or duplicate picks |
-| `GET /predictions` | Signed in | Up to 45 recent picks |
+| `GET /predictions` | Signed in | Up to 45 recent picks and a personal profile after the first settlement |
 | `GET /leaderboard` | Public | Top 100 by total points, exact picks, then user ID across demo cycles |
 | `GET /chat` | Public | Last 60 messages in chronological order |
 | `POST /chat` | Signed in | `{text}`, 1–300 characters. Five attempts per user per 10 seconds. HTTP 422 for abuse and 429 for rate limits |
@@ -111,7 +124,8 @@ Build the client before running browser checks. They use installed Chrome throug
 | `npm test` | Scoring, persistence, auth, roles, prediction settlement, rate limits, replay, grounded answers and mocked Groq routing |
 | `npm run test:browser` | Signup, prediction, chat, Q&A, scorecard, keyboard, alert retry, offline reload and reconnect |
 | `npm run test:rewind` | Rolling six-ball feed, over transitions, extras, filters, replay and both innings at eight widths |
-| `node tests/voice.js` | Simulated speech in Chrome, tab changes, manual stop, win margins and tie announcements |
+| `npm run test:voice` | Simulated speech in Chrome, tab changes, manual stop, win margins, ties and report persistence |
+| `npm run test:features` | Charts, partnerships, Hindi, simulated vibration, achievements, PNG export, focus mode and sticky score across nine widths |
 | `npm run test:ai` | Actual model inference for commentary, summaries and moderation plus a scorer lookup |
 | `npm run smoke` | 50 WebSocket clients, four live deliveries each, latency assertion and reconnect replay |
 | `npm run test:redis` | Two local hubs sharing temporary SQLite storage. Use an isolated Redis via `TEST_REDIS_URL`, default `redis://127.0.0.1:6379`. |

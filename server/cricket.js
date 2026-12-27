@@ -92,6 +92,7 @@ export function predictionWindow(s) {
 }
 
 const draws = [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 4, 4, 4, 6, 6, 'W', 'Wd', 'Nb']
+export { draws }
 export function deliver(s, outcome = draws[Math.floor(Math.random() * draws.length)], ts = Date.now()) {
   if (s.result) Object.assign(s, initial(s.cycle + 1, s.seq))
   if (s.cards.at(-1).ended) {
