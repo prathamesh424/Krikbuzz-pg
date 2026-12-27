@@ -1,8 +1,8 @@
 # Krikbuzz Live
 
-[Watch the demo](https://krikbuzz-pg.vercel.app/) · [Architecture and walkthrough](ARCHITECTURE.md) · [API health](https://krikbuzz-pg-production.up.railway.app/api/health) · [Live state](https://krikbuzz-pg-production.up.railway.app/api/matches/demo/state)
+[Watch the demo](https://krikbuzz-pg-production.up.railway.app/) · [Architecture and walkthrough](ARCHITECTURE.md) · [API health](https://krikbuzz-pg-production.up.railway.app/api/health) · [Live state](https://krikbuzz-pg-production.up.railway.app/api/matches/demo/state)
 
-Krikbuzz Live is a mobile-first match centre for a simulated India vs Australia T20. A new delivery arrives roughly every 2.5 seconds. You can follow the score, rewind a wicket, predict the next over and ask questions about the game in progress.
+Krikbuzz Live is a mobile-first match centre for a simulated India vs Australia T20. A new delivery arrives roughly every 2.4 seconds. You can follow the score, rewind a wicket, predict the next over and ask questions about the game in progress.
 
 The demo runs continuously under match ID **`demo`**. Each match gets a new `cycle`. Delivery sequence numbers keep increasing across matches so a returning fan can catch up even if the game ended while they were offline.
 
@@ -127,10 +127,11 @@ Build the client before running browser checks. They use installed Chrome throug
 | `npm run test:voice` | Simulated speech in Chrome, tab changes, manual stop, win margins, ties and report persistence |
 | `npm run test:features` | Charts, partnerships, Hindi, simulated vibration, achievements, PNG export, focus mode and sticky score across nine widths |
 | `npm run test:ai` | Actual model inference for commentary, summaries and moderation plus a scorer lookup |
+| `npm run test:live` | Read-only checks against a running server with AI enabled. Validates refusals, wicket counts, seven new score snapshots, AI commentary and delivery intervals. |
 | `npm run smoke` | 50 WebSocket clients, four live deliveries each, latency assertion and reconnect replay |
 | `npm run test:redis` | Two local hubs sharing temporary SQLite storage. Use an isolated Redis via `TEST_REDIS_URL`, default `redis://127.0.0.1:6379`. |
 
-The smoke test starts an isolated local server by default. To check a deployment you operate, set `LIVE_URL` to its **direct HTTP or HTTPS origin** without a trailing slash. The [measurement notes](ARCHITECTURE.md#latency-and-capacity) explain the clock adjustment and what this test establishes.
+Use the [Railway origin](https://krikbuzz-pg-production.up.railway.app/) for automated tests. Vercel redirects the homepage and proxies HTTP API requests only. The smoke test starts an isolated local server by default. To check a deployment you operate, set `LIVE_URL` to its **direct HTTP or HTTPS origin** without a trailing slash. The [measurement notes](ARCHITECTURE.md#latency-and-capacity) explain the clock adjustment and what this test establishes.
 
 ## Deploy
 

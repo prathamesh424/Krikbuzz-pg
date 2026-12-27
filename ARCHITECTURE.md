@@ -1,6 +1,6 @@
 # Krikbuzz Live architecture
 
-[README and setup](README.md) · [Live demo](https://krikbuzz-pg.vercel.app/) · [Test suite](tests/)
+[README and setup](README.md) · [Live demo](https://krikbuzz-pg-production.up.railway.app/) · [Test suite](tests/)
 
 Krikbuzz runs one simulated match called `demo`. The most important design decision is the order of operations. **Commit the delivery and its scorecard together, publish the ball, then improve its commentary.** A fan can reconnect from the same stored sequence even if inference is slow or the process restarts.
 
@@ -41,7 +41,7 @@ flowchart LR
 
 ## One delivery from clock to screen
 
-1. A 125 ms timer calls `tick(false)`. [The store](server/store.js) checks whether 2,500 ms have elapsed since the last committed delivery. It repeats the check inside `BEGIN IMMEDIATE` so two processes competing for the same tick cannot both advance it. The admin simulation route can force a tick.
+1. A one-shot timer uses the last committed timestamp plus 2,400 ms as its deadline. On restart an overdue delivery is scheduled immediately. The next deadline follows the actual delivery, so downtime cannot trigger a burst. [The store](server/store.js) checks the timestamp again when the timer fires. It repeats the check inside `BEGIN IMMEDIATE` so two processes competing for the same tick cannot both advance it. The admin simulation route can force a tick.
 2. [The scorer](server/cricket.js) selects an outcome, updates player figures and the team card, and assigns the next `seq`. A fresh database starts with 52 seeded deliveries.
 3. One transaction inserts the ball with a factual first line, replaces the state snapshot and settles predictions when an over or innings ends. A rollback leaves the previous state intact.
 4. After commit, [the hub](server/hub.js) serializes the event once per local broadcast and sends it to eligible sockets. A normal live ball includes the updated `state`. The server publishes standings when needed and schedules commentary, push and summary work.
@@ -132,9 +132,9 @@ The server owns the score. A model can choose how to interpret a question or whi
 
 | Feature | Decision | How the output is grounded |
 | --- | --- | --- |
-| Ball commentary | The base model chooses delivery, over or score emphasis. Repeated identical inputs can reuse a decision. | [ai.js](server/ai.js) formats an outcome-specific line using the stored delivery. A conditional update replaces a `rules` line and emits `commentary` with the same `seq`. |
-| Ask the match | [questions.js](server/questions.js) extracts players, team, time range, role and metric. Selected questions can use a Groq plan or local classification. | The server calculates counts, rankings, rates and matchups from the scorecards and deliveries at the answer sequence. It can request clarification for ambiguous names or refuse unsupported questions. |
-| Moderation | Obvious abuse and known benign phrases are checked first. Remaining text goes to a classifier. | Only a recognized allow decision permits publication. A missing decision fails closed. |
+| Ball commentary | Qwen generates a complete line token by token. The grammar combines outcome-specific openings with optional score or over details. Each ball has its own generation request. | [ai.js](server/ai.js) checks the complete output against the valid combinations for that ball. A timeout or invalid line leaves the immediate factual fallback intact. A conditional update replaces a `rules` line and emits `commentary` with the same `seq`. |
+| Ask the match | [questions.js](server/questions.js) resolves the roster before inference. It checks subjects and matchup opponents for unknown names before selecting a team, time range, role and metric. Selected questions can use a Groq plan or local classification. | The server calculates counts, rankings, rates and matchups from the scorecards and deliveries at the answer sequence. It can request clarification for ambiguous names or refuse unsupported questions. |
+| Moderation | Abuse checks run first. Complete observations about play, including negative reviews of an over, can pass directly. The classifier distinguishes criticism of play from attacks on people. | Only a recognized allow decision permits publication. A missing decision fails closed. |
 | Innings summary | The model selects which of three facts leads. | The scorer supplies batting figures, wicket figures and the most productive over. All three facts remain available if inference fails. |
 | Proactive insight | One local choice per completed nonfinal over, with a deterministic fallback. | The server computes candidate facts, saves the latest selection and publishes one shared `insight` event. No per-viewer model calls. |
 
@@ -192,12 +192,13 @@ To repeat the public check in PowerShell from the repository root, use an origin
 ```powershell
 $env:LIVE_URL = 'https://krikbuzz-pg-production.up.railway.app'
 npm.cmd run smoke
+npm.cmd run test:live
 Remove-Item Env:LIVE_URL
 ```
 
 ### What would break first at 100,000 fans?
 
-The first things to measure are outbound bandwidth, per-socket memory, compression CPU and event-loop delay. At an illustrative 3 KB per live event, 100,000 recipients require about 300 MB per delivery, or 120 MB/s at the 2.5-second cadence before compression and transport overhead. A reconnect burst adds database reads and large replay queues. The 50-client result does not establish capacity at this scale.
+The first things to measure are outbound bandwidth, per-socket memory, compression CPU and event-loop delay. At an illustrative 3 KB per live event, 100,000 recipients require about 300 MB per delivery, or 125 MB/s at the 2.4-second cadence before compression and transport overhead. A reconnect burst adds database reads and large replay queues. The 50-client result does not establish capacity at this scale.
 
 | Pressure point | Current constraint | Next engineering step |
 | --- | --- | --- |

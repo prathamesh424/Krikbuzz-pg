@@ -18,6 +18,7 @@
     "test:voice": "node tests/voice.js",
     "test:ai": "node tests/inference.js",
     "test:redis": "node tests/redis.js",
+    "test:live": "node tests/live.js",
     "format": "prettier --write client server scripts tests public/sw.js index.html tokens.css base.css",
     "smoke": "node tests/fanout.js"
   },

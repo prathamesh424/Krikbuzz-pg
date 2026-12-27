@@ -79,34 +79,32 @@ export function line(ball, n = ball.seq % variants[ball.outcome].length) {
   return list[n % list.length].replace('{a}', ball.batter).replace('{b}', ball.bowler)
 }
 export async function comment(model, ball) {
-  // Constrain generation to complete, fact-checked sentences for this outcome.
-  const { outcome, wicket, overRuns, score, team } = ball
-  const detail = ball.inningsEnd
-    ? team + ' finish on ' + score.runs + '/' + score.wickets + ' (' + score.overs + ' ov).'
-    : ball.overEnd
-      ? overRuns === 0
-        ? 'A maiden over.'
-        : plural(overRuns, 'run') + ' from over ' + ball.over + '.'
-      : wicket
-        ? team + ' are ' + score.runs + ' for ' + score.wickets + '.'
-        : overRuns
-          ? plural(overRuns, 'run') + ' from the over so far.'
-          : ''
-  // Ask for a single editorial decision. Render all names and numbers from the ball.
-  const choices = ['A', 'B', 'C']
-  const choice = await model.choose(
-    'Cricket commentary focus: A delivery, B over, C score.',
-    { outcome, overRuns, overEnd: ball.overEnd },
-    choices,
-    1,
+  // Generate a full line under a grammar. The two clauses vary independently.
+  // Only expose facts recorded on this delivery, never a guessed shot or field.
+  const { outcome, batter, bowler, overRuns, score, team, seq } = ball
+  const size = variants[outcome].length
+  const openings = [1, 2, 3].map((offset) => line(ball, (seq + offset) % size))
+  const total = team + ' ' + score.runs + '/' + score.wickets + '.'
+  const over = plural(overRuns, 'run') + ' from over ' + ball.over + '.'
+  let endings = ['', ' ' + total]
+  if (ball.inningsEnd)
+    endings = [
+      ' ' + team + ' finish on ' + score.runs + '/' + score.wickets + '.',
+      ' Innings over. ' + total,
+    ]
+  else if (ball.overEnd) endings = [' ' + over, ' End of over ' + ball.over + '. ' + total]
+  else if (ball.wicket)
+    endings = [' ' + total, ' ' + team + ' are ' + score.runs + ' for ' + score.wickets + '.']
+  else if (overRuns) endings.push(' ' + plural(overRuns, 'run') + ' off the over so far.')
+  const options = openings.flatMap((start) => endings.map((end) => start + end))
+  const text = await model.choose(
+    'Write one concise cricket commentary line for this delivery. Use only the supplied facts.',
+    { batter, bowler, outcome, overRuns, team, runs: score.runs, wickets: score.wickets },
+    options,
+    48,
+    [openings, endings],
   )
-  if (!choices.includes(choice)) return undefined
-  const sentence = line(ball, (ball.seq + choices.indexOf(choice)) % variants[outcome].length)
-  if (ball.inningsEnd || ball.overEnd || wicket || (choice === 'B' && detail))
-    return sentence + ' ' + detail
-  if (choice === 'C')
-    return sentence + ' ' + team + ' ' + score.runs + '/' + score.wickets + ' (' + score.overs + ' ov).'
-  return sentence
+  return options.includes(text) ? text : undefined
 }
 export async function moderate(model, text) {
   const normal = text
@@ -126,9 +124,13 @@ export async function moderate(model, text) {
   // Tiny models can misread cricket expressions. Only override on complete, benign phrases.
   const casual =
     /^(hello( world)?|hi|hey|test( message)?|message|chat|go (india|blue|team|australia)|india|india rocks|great shot|what a six|nice shot|great game|what a match|wow|six|four|come on india|hello everyone|how is the game going|what.s the score)[\d\s!?.#-]*$/i
-  if (casual.test(text)) return true
+  // Sentiment about play is not personal abuse. Require a complete cricket
+  // observation so an insult appended to a harmless phrase still gets checked.
+  const play =
+    /^(?:(?:what|such) |(?:that|this|it) (?:was|is) )?(?:an? )?(?:(?:really|absolutely|very|simply|so) )?(?:amazing|excellent|brilliant|unbelievable|beautiful|fantastic|superb|great|good|nice|incredible|stunning|poor|bad|awful|terrible|horrible|expensive|disappointing|weak|slow|tough|sloppy|loose|costly|perfect|classy|sensational) (?:catch|shot|over|spell|ball|delivery|innings|yorker|six|four|boundary|throw|run out|review|decision|fielding|batting|bowling|match|game|partnership|start|finish)[!?. ]*$/i
+  if (casual.test(text) || play.test(text)) return true
   const result = await model.choose(
-    'Classify cricket chat. NEGATIVE for insults or threats, POSITIVE for friendly or neutral.',
+    'Moderate cricket chat. NEGATIVE only for personal attacks, hate, harassment or threats. POSITIVE for ordinary discussion, questions, cheering and criticism of play, even a bad performance.',
     { text },
     ['POSITIVE', 'NEGATIVE'],
   )

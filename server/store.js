@@ -124,8 +124,11 @@ export function store(path, interval) {
     }
     return { s, ball }
   }
+  function nextDeliveryAt() {
+    return get('SELECT ts FROM state WHERE id=1').ts + interval
+  }
   function tick(force = false, ts = Date.now(), outcome) {
-    if (!force && ts - get('SELECT ts FROM state WHERE id=1').ts < interval) return
+    if (!force && ts < nextDeliveryAt()) return
     return transaction(() => writeDelivery(force, ts, outcome))
   }
   transaction(() => {
@@ -205,5 +208,19 @@ export function store(path, interval) {
       if (!result.changes) return 'You already predicted this over.'
     })
   }
-  return { db, transaction, run, get, all, state, after, matchBalls, tick, board, predict, profile }
+  return {
+    db,
+    transaction,
+    run,
+    get,
+    all,
+    state,
+    after,
+    matchBalls,
+    tick,
+    nextDeliveryAt,
+    board,
+    predict,
+    profile,
+  }
 }

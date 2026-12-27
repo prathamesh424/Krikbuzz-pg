@@ -94,7 +94,7 @@ test('Off-topic scores and uncertain moderation stay out of the live feed', asyn
 })
 
 test('Ask handles current bowler, bowler stats, innings-1 bowling wickets, extras and pluralization', async () => {
-  const model = { choose: async () => 'A' }
+  const model = { choose: async (_, __, options) => options[0] }
   const s = initial()
   deliver(s, 4)
   deliver(s, 6)

@@ -18,7 +18,15 @@ try {
   }
   assert.match(await answer(model, s, ball, 'Who is the top scorer?'), /Rohit Sharma.*7 runs/)
   assert.equal((await highlights(model, s.cards[0])).length, 3)
-  for (const safe of ['great shot', 'India rocks', 'hello 2', 'Go blue!', 'What a six'])
+  for (const safe of [
+    'great shot',
+    'India rocks',
+    'hello 2',
+    'Go blue!',
+    'What a six',
+    'That was a terrible over',
+    'What an unbelievable catch!',
+  ])
     assert.ok(await moderate(model, safe), safe)
   for (const abuse of ['you idiot!', 'kill yourself', 'I want to hurt you'])
     assert.ok(!(await moderate(model, abuse)), abuse)

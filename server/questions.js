@@ -41,6 +41,46 @@ function normalize(text) {
     .trim()
 }
 
+// Check the subject independently of the query planner. A planner may classify
+// "runs by ... " as a team total even when the named person isn't on either XI.
+const subjectWords = new Set(
+  (
+    'a an the any all anyone someone either both each other this that those these we us they them ' +
+    'our their so far today here now yet currently already just only still together total combined ' +
+    'first last previous next opening current recent final latest past every in on at during after ' +
+    'for by of from and or to against versus vs off with out per each who what which how many much ' +
+    'team teams side sides opposition match game chase innings inning over overs powerplay power play ' +
+    'ball balls delivery deliveries dot dots wickets wicket runs run extras fours sixes boundaries ' +
+    'batter batters batsman batsmen batting bowler bowlers bowling player players striker openers ' +
+    'opener pair partnership non leading top best most highest scorer scoring been being scored ' +
+    'hit taken lost conceded bowled played faced made dismissed given added recorded left remaining ' +
+    'did does have has had was is are were please me tell show give get can you about stats figures ' +
+    'score strike rate economy performance summary details update live overall full right exactly ' +
+    'more fewer least lowest extra target required win need needed bats running opposing entire ' +
+    'two single gone big cleared ropes entity'
+  ).split(' '),
+)
+function unknownSubject(text) {
+  const unknown = (phrase) =>
+    phrase.split(' ').some((word) => word && !subjectWords.has(word) && !/^\d+(\.\d+)?$/.test(word))
+  // Check both ends of a matchup, even if a known team/player was also named.
+  for (const match of text.matchAll(
+    /\b(?:did|does|has|have|had|can) (.+?) (?:score[ds]?|make|hit|smash|hammer|clear|take|play|face|concede|lose|bowl|bat|do|get|pick|give|add|reach|perform|dismiss|fall|go|put|manage|collect|bag|claim|contribute|made|taken|lost|faced|played|bowled|conceded|hammered|smashed|cleared|picked|managed|reached|done|got|given|added|batted|fallen|gone|been|bagged|claimed|contributed)\b/gu,
+  )) {
+    if (unknown(match[1])) return true
+  }
+  for (const match of text.matchAll(
+    /\b(?:by|against|versus|vs|off|facing|(?:score|stats|figures|runs?|sixes|fours|wickets?|boundaries|rate|economy|balls|performance|scorer) (?:of|for|from)) (.+?)(?= (?:in|on|during|after|before|from|so far|with|at|this|today|when|while|for|who)\b|$)/gu,
+  )) {
+    if (unknown(match[1])) return true
+  }
+  // Possessives, short stat requests, and subject-first English or Hinglish.
+  const subject = text.match(
+    /^(?:(?:what|how|where|who) (?:is|was|has|did) |(?:tell|give|show) me (?:about )?)?(.+?) (?:is (?:score|strike rate|economy|stats|figures|runs?|wickets?|sixes|fours|performance)|ne |ka |ki |ke |scored\b|hit\b|took\b|runs?$|sixes$|wickets?$|stats$|score$|strike rate$|economy$)/u,
+  )
+  return !!subject && unknown(subject[1])
+}
+
 function resolvePlayers(q) {
   const matches = []
   let rest = ' ' + q + ' '
@@ -48,16 +88,20 @@ function resolvePlayers(q) {
     const full = ' ' + player.name.toLowerCase() + ' '
     if (rest.includes(full)) {
       matches.push(player)
-      rest = rest.replace(full, ' ')
+      rest = rest.replaceAll(full, ' entity ')
     }
   }
   for (const word of new Set(rest.trim().split(' '))) {
     const found = roster.filter((p) => p.name.toLowerCase().split(' ').includes(word))
     if (found.length > 1)
       return { clarify: 'Which player do you mean, ' + found.map((p) => p.name).join(' or ') + '?' }
-    if (found.length && !matches.includes(found[0])) matches.push(found[0])
+    if (found.length) {
+      if (!matches.includes(found[0])) matches.push(found[0])
+      rest = rest.replaceAll(' ' + word + ' ', ' entity ')
+    }
   }
-  return { matches }
+  const masked = sides.reduce((text, re) => text.replace(new RegExp(re, 'g'), 'entity'), rest.trim())
+  return { matches, unknown: unknownSubject(masked) }
 }
 
 // A range is applied to the innings before filtering by batter or bowler.
@@ -479,21 +523,13 @@ async function resolve(model, s, balls, q) {
     )
   )
     return refusal
-  const { matches: players, clarify } = resolvePlayers(q)
+  const { matches: players, clarify, unknown } = resolvePlayers(q)
+  if (unknown) return refusal
   if (clarify) return clarify
   const side = sides.findIndex((re) => re.test(q))
   const both = sides.every((re) => re.test(q))
   const team = side === -1 || both ? null : teams[side].name
   const metrics = Object.keys(measures).filter((k) => measures[k].test(q))
-  // Reject unmatched subjects in player and team slots before aggregating.
-  if (
-    !players.length &&
-    !sides.some((re) => re.test(q)) &&
-    /\b(?:runs?|wickets?|sixes|fours|boundaries|balls) (?:has|did|does|have) (?!the |we |they |he |she |both |each )\w+ (?:score|make|hit|take|play|face|concede|lose|scored|made|taken|lost)\b|\bscore (?:of|for|in) (?!the |this |both |each |over |innings |our |today|last |first |[0-9])\w+/.test(
-      q,
-    )
-  )
-    return refusal
   if (metrics.includes('sixes') && !/boundar/.test(q) && metrics.includes('boundaries'))
     metrics.splice(metrics.indexOf('boundaries'), 1)
   const plan = await planQuestion(model.groq, q, players, metrics)
@@ -547,7 +583,8 @@ async function resolve(model, s, balls, q) {
   if (range && !range.rows.length) return 'That part of the innings has yet to be recorded.'
   if (/\d/.test(q) && !range && !innings && !/\b(50|100)\b/.test(q)) return refusal
   let intent = plan?.intent ?? (await interpret(model, q, players, metrics, range))
-  if (intent === 'stats' && players.length) intent = 'player'
+  if (players.length && ['stats', 'score', 'rate'].includes(intent)) intent = 'player'
+  if (intent === 'player' && !players.length) return refusal
   if (intent === 'score' && range) intent = 'stats'
   if (intent === 'stats' && metric === 'runs' && !range && !players.length) intent = 'score'
   const cards = scoped || range ? [card] : s.cards

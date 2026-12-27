@@ -8,7 +8,6 @@ export function createModel(env) {
     active = 0,
     serial = 0
   const pending = new Map()
-  const decisions = new Map()
   const groq = createGroq(env)
   const remote = !groq && env.LLM_BASE_URL && env.LLM_MODEL
   const file = env.MODEL_FILE || 'data/verified.gguf'
@@ -37,16 +36,13 @@ export function createModel(env) {
     },
     close() {
       if (!worker || worker.threadId === -1) return
-      return new Promise(resolve => {
+      return new Promise((resolve) => {
         worker.once('exit', resolve)
         worker.postMessage({ close: true })
       })
     },
-    async choose(instruction, data, options, maxTokens = 12) {
+    async choose(instruction, data, options, maxTokens = 12, clauses) {
       const input = JSON.stringify(data)
-      // Only reuse identical delivery focus decisions. Chat and questions always bypass this cache.
-      const cacheKey = maxTokens === 1 ? input : null
-      if (cacheKey && decisions.has(cacheKey)) return decisions.get(cacheKey)
       if ((!remote && !worker) || active >= 8) return ''
       active++
       const system =
@@ -78,23 +74,26 @@ export function createModel(env) {
           output = (await response.json()).choices[0].message.content
         } else {
           const id = ++serial
-          const timeout = maxTokens === 1 ? 20000 : 4500
+          const timeout = clauses ? 12000 : 4500
           output = await new Promise((resolve) => {
             const timer = setTimeout(() => resolve(''), timeout)
             pending.set(id, (value) => {
               clearTimeout(timer)
               resolve(value)
             })
-            worker.postMessage({ id, system: maxTokens === 1 ? instruction : system, input, options, maxTokens, deadline: Date.now() + timeout })
+            worker.postMessage({
+              id,
+              system: clauses ? instruction : system,
+              input,
+              options,
+              clauses,
+              maxTokens,
+              deadline: Date.now() + timeout,
+            })
           })
           pending.delete(id)
         }
-        const result = options.find((o) => o.toLowerCase() === output.trim().toLowerCase()) ?? ''
-        if (result && cacheKey) {
-          if (decisions.size >= 512) decisions.delete(decisions.keys().next().value)
-          decisions.set(cacheKey, result)
-        }
-        return result
+        return options.find((o) => o.toLowerCase() === output.trim().toLowerCase()) ?? ''
       } catch {
         return ''
       } finally {

@@ -18,7 +18,7 @@ const clean = (x) => (typeof x === 'string' ? x.trim() : '')
 const fail = (res, status, error) => res.status(status).json({ error })
 const sessionDays = 7
 export async function start(env = process.env) {
-  const interval = 2500
+  const interval = 2400
   const db = store(env.DB_PATH || 'data/live.sqlite', interval)
   const { get, run, all, state, board } = db
   const model = createModel(env)
@@ -125,7 +125,20 @@ export async function start(env = process.env) {
       )
     return ball
   }
-  const timer = env.PAUSE === '1' ? null : setInterval(() => tick(false), 125)
+  // Schedule from the persisted delivery, including on restart. A forced ball
+  // or another hub may have moved the deadline while this timer was asleep.
+  let timer
+  function schedule() {
+    const remaining = db.nextDeliveryAt() - Date.now()
+    timer = setTimeout(
+      () => {
+        tick(false)
+        schedule()
+      },
+      Math.max(0, Math.min(interval, remaining)),
+    )
+  }
+  if (env.PAUSE !== '1') schedule()
   if (env.TRUST_PROXY === '1' || env.RAILWAY_ENVIRONMENT_ID) app.set('trust proxy', 1)
   app.use(
     helmet({
@@ -363,7 +376,7 @@ export async function start(env = process.env) {
     db,
     tick,
     async close() {
-      clearInterval(timer)
+      clearTimeout(timer)
       clearInterval(recovery)
       await bus.close()
       await new Promise((resolve) => server.close(resolve))
