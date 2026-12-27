@@ -2,7 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { createClient } from 'redis'
 import { randomUUID } from 'node:crypto'
 
-export async function hub(server, db, redisUrl) {
+export function hub(server, db, redisUrl) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: { serverNoContextTakeover: true, clientNoContextTakeover: true, threshold: 1024, zlibDeflateOptions: { level: 1 } } })
   const origin = randomUUID(),
     channel = 'krikbuzz:demo'
@@ -45,7 +45,8 @@ export async function hub(server, db, redisUrl) {
     } else emit(event)
     if (pub?.isReady) pub.publish(channel, JSON.stringify({ origin, event })).catch(() => {})
   }
-  if (redisUrl) {
+  async function connectRedis() {
+    if (!redisUrl) return
     pub = createClient({ url: redisUrl })
     sub = pub.duplicate()
     for (const client of [pub, sub]) client.on('error', (e) => console.warn('Redis:', e.message))
@@ -109,6 +110,7 @@ export async function hub(server, db, redisUrl) {
     }
   }, 15000)
   return {
+    ready: connectRedis(),
     publish,
     async close() {
       clearInterval(heartbeat)

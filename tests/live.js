@@ -29,6 +29,8 @@ for (const q of [
   assert.match((await ask(q)).answer, /can.t answer.*recorded match data/i, q)
 }
 const result = await ask('How many wickets did Australia take?')
+const leader = await ask('Who has cleared the ropes the most?')
+assert.match(leader.answer, /on top with \d+ six|No sixes yet/)
 const state = await get(base + 'state')
 const at = state.balls.find((row) => row.seq === result.seq)
 assert.ok(at)

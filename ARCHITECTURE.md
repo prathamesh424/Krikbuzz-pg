@@ -41,7 +41,7 @@ flowchart LR
 
 ## One delivery from clock to screen
 
-1. A one-shot timer uses the last committed timestamp plus 2,400 ms as its deadline. On restart an overdue delivery is scheduled immediately. The next deadline follows the actual delivery, so downtime cannot trigger a burst. [The store](server/store.js) checks the timestamp again when the timer fires. It repeats the check inside `BEGIN IMMEDIATE` so two processes competing for the same tick cannot both advance it. The admin simulation route can force a tick.
+1. A one-shot timer uses the last committed timestamp plus 2,400 ms as its deadline. On restart an overdue delivery is scheduled immediately, while the Redis handshake runs. Fan connections wait for that handshake. The next deadline follows the actual delivery, so downtime cannot trigger a burst. [The store](server/store.js) checks the timestamp again when the timer fires. It repeats the check inside `BEGIN IMMEDIATE` so two processes competing for the same tick cannot both advance it. The admin simulation route can force a tick.
 2. [The scorer](server/cricket.js) selects an outcome, updates player figures and the team card, and assigns the next `seq`. A fresh database starts with 52 seeded deliveries.
 3. One transaction inserts the ball with a factual first line, replaces the state snapshot and settles predictions when an over or innings ends. A rollback leaves the previous state intact.
 4. After commit, [the hub](server/hub.js) serializes the event once per local broadcast and sends it to eligible sockets. A normal live ball includes the updated `state`. The server publishes standings when needed and schedules commentary, push and summary work.
@@ -178,14 +178,22 @@ This layout requires a shared local filesystem suitable for SQLite WAL. Redis al
 
 [The smoke test](tests/fanout.js) opens 50 sockets, waits for all to complete initial replay, then checks four consecutive deliveries per client. One client disconnects, misses two deliveries and must receive them in order before the following live delivery.
 
-A sample run against application commit `a6f6087` produced these results. The measurements cover one run per environment from the development machine.
+The following sample covers the local release candidate and the Railway deployment of `6a9a65f`. Both runs used the same development machine.
 
 | Target | Events | Raw p95 | Raw maximum | Estimated client clock offset | Adjusted maximum |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Local process | 200 | 7 ms | 7 ms | 0 ms | 7 ms |
-| Railway origin | 200 | 1,460 ms | 1,488 ms | +1,198 ms | 290 ms |
+| Local process | 200 | 9 ms | 9 ms | 0 ms | 9 ms |
+| Railway origin | 200 | 203 ms | 211 ms | +49.5 ms | 161.5 ms |
 
-Both runs passed ordered reconnect. For the remote run the script sampled five health requests and used the fastest round trip (236 ms). It estimated the clock difference as the client request midpoint minus `X-Server-Time`. Subtracting that offset from the raw maximum gives 290 ms. The test asserts an adjusted maximum below one second. Asymmetric network paths can bias that estimate. This measures server timestamp to WebSocket receipt, excluding browser rendering, and is not a latency guarantee.
+Both runs passed ordered reconnect. For the remote run the script sampled five health requests and used the fastest round trip (233 ms). It estimated the clock difference as the client request midpoint minus `X-Server-Time`. Subtracting that offset from the raw maximum gives 161.5 ms. The test asserts an adjusted maximum below one second. Asymmetric network paths can bias that estimate. This measures server timestamp to WebSocket receipt, excluding browser rendering, and is not a latency guarantee.
+
+### Verification notes for 6a9a65f
+
+- The deployment check verified seven consecutive stored scores and local model lines through delivery 9760. The largest gap in that sample was 2,401 ms. During container replacement the interval between 9735 and 9736 reached 4,695 ms. A single process with a mounted volume cannot simulate balls while the process is stopped.
+- Ask refused requests for absent players including Sachin Tendulkar and MS Dhoni. Australia’s wicket count and the Sharma–Hazlewood matchup matched the delivery history. A separate test found that a provider could turn a ranking into a count. The follow-up regression checks “Who has cleared the ropes the most?” against a fixture with multiple batters.
+- Both the Groq path and the local fallback allowed ordinary criticism of play and blocked personal attacks in a private seven-message test. No test messages were sent to public chat.
+- Chrome restored the offline scorecard and reconnected. The speech recognizer transcribed a recorded score question and the live answer referenced delivery 9761. With the match tab closed, the worker received and displayed the wicket at 149/4 on delivery 9788. Registration can depend on the browser's notification service.
+- The isolated Redis test ran two application processes against one temporary SQLite file. The deployed service ran one replica.
 
 To repeat the public check in PowerShell from the repository root, use an origin you operate.
 

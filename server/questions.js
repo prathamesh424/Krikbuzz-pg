@@ -496,6 +496,8 @@ async function planQuestion(groq, q, players, metrics) {
     return null
   if (
     metrics.length > 1 ||
+    // An explicit ranking with a known metric must never become a match total.
+    (metrics.length && topics.leader.test(q)) ||
     (metrics.length &&
       /\bhow many\b/.test(q) &&
       /\b(take|taken|lost|lose|hit|scored|faced|conceded)\b/.test(q))
@@ -583,6 +585,7 @@ async function resolve(model, s, balls, q) {
   if (range && !range.rows.length) return 'That part of the innings has yet to be recorded.'
   if (/\d/.test(q) && !range && !innings && !/\b(50|100)\b/.test(q)) return refusal
   let intent = plan?.intent ?? (await interpret(model, q, players, metrics, range))
+  if (intent === 'stats' && topics.leader.test(q)) intent = 'leader'
   if (players.length && ['stats', 'score', 'rate'].includes(intent)) intent = 'player'
   if (intent === 'player' && !players.length) return refusal
   if (intent === 'score' && range) intent = 'stats'

@@ -44,6 +44,22 @@ test('Subject validation preserves aggregations and scopes provider answers to t
   )
 })
 
+test('A provider cannot turn a request for a leader into an aggregate', async () => {
+  const s = initial()
+  const rows = [6, 1, 6, 6].map((value) => deliver(s, value))
+  const model = {
+    groq: { select: async () => ({ intent: 'stats', metric: 'sixes', role: 'batting' }) },
+    choose: async () => '',
+  }
+  for (const q of [
+    'Who has cleared the ropes the most?',
+    'Who has hit the most sixes?',
+    'Who has gone big the most?',
+  ])
+    assert.match(await answer(model, s, rows.at(-1), q, rows), /Shubman Gill on top with 2 sixes/, q)
+  assert.equal(await answer(model, s, rows.at(-1), 'How many sixes?', rows), '3 sixes.')
+})
+
 test('Neutral cricket criticism is accepted without allowing appended abuse', async () => {
   const model = { choose: async () => 'NEGATIVE' }
   for (const text of [

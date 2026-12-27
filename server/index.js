@@ -26,7 +26,7 @@ export async function start(env = process.env) {
   const summary = model.groq?.forTask('summary', model) ?? model
   const app = express(),
     server = createServer(app)
-  const bus = await hub(server, db, env.REDIS_URL)
+  const bus = hub(server, db, env.REDIS_URL)
   const { publish } = bus
   const keys = db.transaction(() => {
     run('INSERT OR IGNORE INTO config VALUES(?,?)', 'vapid', JSON.stringify(webpush.generateVAPIDKeys()))
@@ -139,6 +139,9 @@ export async function start(env = process.env) {
     )
   }
   if (env.PAUSE !== '1') schedule()
+  // Keep the match clock running during the Redis handshake. The HTTP server
+  // still waits for the subscription before accepting its first fan.
+  await bus.ready
   if (env.TRUST_PROXY === '1' || env.RAILWAY_ENVIRONMENT_ID) app.set('trust proxy', 1)
   app.use(
     helmet({
