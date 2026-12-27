@@ -37,6 +37,23 @@ Speech and push depend on browser support and permissions. Web Push and service 
 
 The insight below the score is shared with all viewers. On a phone, scrolling beyond the scoreboard reveals a compact score bar. Tap it to return to the top.
 
+## Feature Status
+
+| Requirement | Status |
+| --- | --- |
+| M1 · Auth and roles | Implemented. Fans sign up and log in. Only admins can simulate a delivery. |
+| M2 · Live feed and scorecard | Implemented. Match `demo` loops continuously and stores every delivery with its sequence number. Overs and run rate use legal balls. |
+| M3 · WebSocket and reconnect | Implemented. A returning client replays missed deliveries before receiving live events. A Railway smoke test verified delivery and replay with 50 clients. |
+| M4 · Predictions and leaderboard | Implemented. One pick per fan per over, locked at the first delivery. Points and the leaderboard update after settlement. |
+| M5 · Fan chat | Implemented. Match chat is broadcast live, rate-limited and moderated. |
+| M6 · AI commentary and Ask | Implemented. The score updates immediately, commentary follows asynchronously, and Ask calculates stats from the stored score and delivery history. |
+| M7 · Product quality | Implemented. The match centre adapts to small screens and includes keyboard controls, loading and error states. |
+| G1 · Two hubs with Redis | Verified locally with two hubs, Redis Pub/Sub and a shared SQLite file. The Railway smoke test used one replica. |
+| G2 · Innings highlights | Implemented. Each completed innings gets three highlights from its recorded scorecard. |
+| Bonus · Wicket push | Verified in Chrome with the match tab closed. Requires a supported browser and notification permission. |
+| Bonus · Offline PWA scorecard | Verified. After an online visit, the last saved scorecard is available offline. |
+| Bonus · Voice Ask | Verified with recorded speech in Chrome. Dictation requires browser support and microphone permission. |
+
 ## Run locally
 
 Use Node.js 22.20 or newer and npm. These commands run from the project root. On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
@@ -70,6 +87,39 @@ Copy [.env.example](.env.example) to `.env` for local overrides. `npm start` loa
 | `TRUST_PROXY` | Set to `1` behind a single trusted reverse proxy. The server also detects Railway. |
 
 **Check AI routing.** Open `/api/matches/demo/state`. The `ai` field reports `local`, `provider` or `rules`. The separate `groq` field reports `off`, `configured`, `ready` or `fallback`. Try “Give me a quick rundown” to exercise question routing. A ready provider can still be skipped for a direct fact lookup or an exhausted request budget. See [AI routing and data boundaries](ARCHITECTURE.md#ai-routing-and-data-boundaries).
+
+## Test Logins
+
+The public match is viewable as a guest. For fan chat and predictions on Railway, create a fan account through **Sign up**.
+
+Use these fixture credentials on a local reviewer instance. Copy [`.env.example`](.env.example) to `.env` and set these values before running `npm run dev`.
+
+```dotenv
+HOST=127.0.0.1
+DB_PATH=data/reviewer.sqlite
+ADMIN_EMAIL=boss@example.org
+ADMIN_PASSWORD=admin-test-password
+```
+
+| Role | Email | Password | How to provision |
+| --- | --- | --- | --- |
+| Fan | `user@example.org` | `test1234` | Sign up once using the name `Jay`. Use **Log in** for later visits. |
+| Admin | `boss@example.org` | `admin-test-password` | Start the local server with the settings above. Startup creates the admin from the environment variables. |
+
+These credentials are for the local reviewer database. The [contract tests](tests/api.test.js) also create these accounts in temporary storage and verify that the fan receives HTTP 403 when calling the simulator and the admin can advance the match.
+
+## AI Usage Log
+
+| App feature | Model and input | How Krikbuzz uses the output |
+| --- | --- | --- |
+| Delivery commentary | Local Qwen2.5 0.5B Instruct, given the recorded delivery and its score | Produces one line under a grammar limited to that ball's facts. The live score always has a rule-based line while inference runs. |
+| Ask the match | Optional Groq `openai/gpt-oss-20b` or local Qwen, given the question and relevant player names | Selects a structured interpretation for questions that need it. Server code computes the answer and returns its delivery sequence. |
+| Chat moderation | Groq or local Qwen, given an ambiguous message after initial rules | Selects whether to allow the message. When neither path can decide, the server asks the fan to retry. |
+| Innings highlights and over insights | Groq or local Qwen for innings highlights. Local Qwen for over insights. Both receive computed match facts. | Ranks or selects a highlight. A deterministic fallback provides the fact when the model is unavailable. |
+
+**Development use.** OpenAI Codex assisted with implementing and testing reconnect replay, grounded questions, commentary, moderation, and browser features. Verification included contract and regression tests, browser checks, and a live 50-client fan-out test.
+
+See [AI routing and data boundaries](ARCHITECTURE.md#ai-routing-and-data-boundaries) for provider limits, inputs, and fallbacks. Run `npm run test:ai` to exercise local model inference.
 
 ## API and WebSocket
 
