@@ -104,6 +104,72 @@ try {
     console.log('Voice lifecycle passed:', expected)
     await page.close()
   }
+
+  const page = await browser.newPage({ serviceWorkers: 'block' })
+  const state = initial()
+  const balls = [deliver(state, 4)]
+  await page.route('**/api/matches/demo/state', (route) =>
+    route.fulfill({ json: { state, balls, chat: [], leaderboard: [], summaries: [], picks: [] } }),
+  )
+  let socket
+  await page.routeWebSocket('**/ws?**', (ws) => {
+    socket = ws
+    ws.send(JSON.stringify({ type: 'state', state }))
+  })
+  await page.addInitScript(() => {
+    window.calls = []
+    window.voices = [{ lang: 'en-IN' }]
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text
+      }
+    }
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        getVoices: () => window.voices,
+        speak: ({ text, lang, voice }) => window.calls.push({ text, lang, voice }),
+        cancel() {},
+      },
+    })
+  })
+  await page.goto('http://127.0.0.1:' + app.server.address().port)
+  await page.waitForSelector('.live')
+  await page.getByRole('button', { name: 'Match settings' }).click()
+  await page.getByLabel('Commentary language').selectOption('hi')
+  await page.keyboard.press('Escape')
+  const listen = page.getByRole('button', { name: 'Listen to live deliveries' })
+  await listen.click()
+  assert.match(await listen.getAttribute('aria-description'), /Hindi voice unavailable/)
+  assert.equal(await listen.getAttribute('aria-pressed'), 'false')
+  assert.deepEqual(await page.evaluate(() => window.calls), [])
+
+  await page.evaluate(() => window.voices.push({ lang: 'hi' }, { lang: 'hi-IN' }))
+  await listen.click()
+  assert.deepEqual(await page.evaluate(() => window.calls[0]), {
+    text: 'चौका, शर्मा के लिए।',
+    lang: 'hi-IN',
+    voice: { lang: 'hi-IN' },
+  })
+  for (const [i, [outcome, call]] of [
+    [0, 'कोई रन नहीं'],
+    [1, 'एक रन'],
+    [2, 'दो रन'],
+    [3, 'तीन रन'],
+    [6, 'छक्का'],
+    ['W', 'विकेट'],
+    ['Wd', 'वाइड गेंद'],
+    ['Nb', 'नो बॉल'],
+  ].entries()) {
+    const b = deliver(state, outcome)
+    socket.send(JSON.stringify({ ...b, state }))
+    await page.waitForFunction((n) => window.calls.length === n, i + 2, { timeout: 5000 })
+    const { text, voice } = await page.evaluate(() => window.calls.at(-1))
+    assert.ok(text.startsWith(call), text)
+    assert.doesNotMatch(text, /[a-z]/i)
+    assert.equal(voice.lang, 'hi-IN')
+  }
+  console.log('Hindi speech passed for all delivery outcomes and missing-voice handling.')
+  await page.close()
 } finally {
   await browser?.close()
   await app.close()

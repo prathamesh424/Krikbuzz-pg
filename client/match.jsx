@@ -253,7 +253,7 @@ const labels = {
   Wd: 'Wide',
   Nb: 'No-ball',
 }
-// Keep the spoken call short enough for the simulator's 2.5 second cadence.
+// Keep the spoken call short enough for the simulator's 2.4 second cadence.
 function deliveryCall(item) {
   const surname = item.batter.split(' ').at(-1)
   if (item.wicket) return 'Wicket! ' + surname + ' is out.'
@@ -264,7 +264,7 @@ function deliveryCall(item) {
 // The match owns playback. Tabs only render the control.
 export function useMatchVoice(data, live, language) {
   const [on, toggle] = useState(false)
-  const [error, fail] = useState(false)
+  const [error, fail] = useState('')
   const session = useRef(null)
   const synth = window.speechSynthesis
 
@@ -285,6 +285,14 @@ export function useMatchVoice(data, live, language) {
     if (!result && (!live || !ball || ball.cycle !== current.cycle || ball.seq <= current.seq)) return
     const item = result ? final : ball
     const hi = language === 'hi'
+    const voices = hi ? (synth.getVoices?.() ?? []) : []
+    const hindiVoice = voices.find((voice) => /^hi-IN$/i.test(voice.lang)) ||
+      voices.find((voice) => /^hi(?:[-_]|$)/i.test(voice.lang))
+    if (hi && voices.length && !hindiVoice) {
+      stop()
+      fail('Hindi voice unavailable. Add a Hindi text-to-speech voice in your device settings and try again.')
+      return
+    }
     const call = item && item.seq > current.seq ? (hi ? hindi(item, true) : deliveryCall(item)) : ''
     if (item) current.seq = item.seq
     current.finishing = Boolean(result)
@@ -294,6 +302,7 @@ export function useMatchVoice(data, live, language) {
       result ? (call + ' ' + (hi ? spokenResult(result) : margin + '.')).trim() : call,
     )
     speech.lang = hi ? 'hi-IN' : 'en-IN'
+    if (hindiVoice) speech.voice = hindiVoice
     speech.rate = 1.12
     function finish() {
       if (session.current !== current) return
@@ -303,7 +312,9 @@ export function useMatchVoice(data, live, language) {
     if (result) speech.onend = finish
     speech.onerror = (e) => {
       if (session.current !== current) return
-      if (!['canceled', 'interrupted'].includes(e.error)) fail(true)
+      if (!['canceled', 'interrupted'].includes(e.error)) {
+        fail('Speech unavailable. Check your browser voice settings.')
+      }
       if (result) finish()
     }
     if (synth.pending) synth.cancel()
@@ -329,15 +340,10 @@ export function useMatchVoice(data, live, language) {
       disabled={!on && (!live || !data || Boolean(data.state.result))}
       aria-label="Listen to live deliveries"
       aria-pressed={on}
-      title={
-        error
-          ? 'Speech unavailable. Check your browser voice settings.'
-          : on
-            ? 'Stop listening'
-            : 'Read every ball aloud'
-      }
+      aria-description={error || undefined}
+      title={error || (on ? 'Stop listening' : 'Read every ball aloud')}
       onClick={() => {
-        fail(false)
+        fail('')
         if (on) return stop()
         session.current = { cycle: data.state.cycle, seq: -1, finishing: false }
         toggle(true)
