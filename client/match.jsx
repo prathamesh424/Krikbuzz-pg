@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import {
   MapPin,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Radio,
   SlidersHorizontal,
   AudioLines,
   MessageCircle,
@@ -342,20 +345,127 @@ export function useMatchVoice(data, live) {
   )
   return { on, control }
 }
+function groupOvers(data) {
+  const groups = []
+  for (const ball of data.balls) {
+    if (ball.cycle !== data.state.cycle) continue
+    const id = [ball.cycle, ball.innings, ball.over].join('-')
+    if (groups.at(-1)?.id !== id)
+      groups.push({ id, balls: [], code: ball.team.slice(0, 3).toUpperCase() })
+    const group = groups.at(-1)
+    group.balls.push(ball)
+    group.last = ball
+  }
+  return groups
+}
+
+function OverHistory({ overs, selected, choose }) {
+  const track = useRef(null)
+  const [edges, setEdges] = useState({ start: true, end: true })
+  useEffect(() => {
+    const strip = track.current
+    function measure() {
+      const { scrollLeft, clientWidth, scrollWidth } = strip
+      setEdges({ start: scrollLeft <= 1, end: scrollLeft + clientWidth >= scrollWidth - 1 })
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(strip)
+    strip.addEventListener('scroll', measure)
+    measure()
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('scroll', measure)
+    }
+  }, [overs[0]?.id, overs.length])
+  function move(direction) {
+    const strip = track.current
+    strip.scrollBy({ left: direction * strip.clientWidth * 0.85 })
+  }
+  return (
+    <section className="overHistory" aria-label="Previous overs">
+      <div className="historyHead">
+        <h3>Previous overs</h3>
+        {(!edges.start || !edges.end) && (
+          <>
+            <button
+              className="icon"
+              aria-label="Newer overs"
+              disabled={edges.start}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <button
+              className="icon"
+              aria-label="Older overs"
+              disabled={edges.end}
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </>
+        )}
+      </div>
+      <div className="historyTrack" ref={track}>
+        {overs.map(({ id, code, last, balls }) => {
+          const runs = last.overRuns + (last.overRuns === 1 ? ' run' : ' runs')
+          return (
+            <button
+              key={id}
+              aria-pressed={selected === id}
+              aria-label={
+                last.team +
+                ' over ' +
+                last.over +
+                ', ' +
+                runs +
+                ', ' +
+                balls.map((b) => labels[b.outcome]).join(', ')
+              }
+              onClick={() => choose(id)}
+            >
+              <span className="overCaption">
+                <span>
+                  {code} · Over {last.over}
+                </span>
+                <b>{runs}</b>
+              </span>
+              <span className="overBalls">
+                {balls.map((b) => (
+                  <Ball key={b.seq} value={b.outcome} />
+                ))}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
 export function Feed({ data, rewind, voice }) {
-  const [filter, setFilter] = useState('All balls'),
-    [count, show] = useState(15)
-  const rows = data.balls
+  const [filter, setFilter] = useState('All balls')
+  const [selection, select] = useState(null)
+  const head = useRef(null)
+  const overs = groupOvers(data)
+  const current = overs.pop()
+  const previous = overs.reverse()
+  const pinned = previous.find((o) => o.id === selection)
+  const active = pinned || current
+  const last = active?.last
+  const rows = (active?.balls || [])
     .filter(
-      (b) =>
-        b.cycle === data.state.cycle &&
-        (filter === 'All balls' || (filter === 'Wickets' ? b.wicket : [4, 6].includes(b.outcome))),
+      (b) => filter === 'All balls' || (filter === 'Wickets' ? b.wicket : [4, 6].includes(b.outcome)),
     )
     .reverse()
+  function choose(id) {
+    select(id)
+    if (head.current.getBoundingClientRect().top < 0) head.current.scrollIntoView({ block: 'start' })
+  }
   return (
     <div>
-      <div className="feedHead">
-        <h2>Ball-by-ball</h2>
+      <div className="feedHead" ref={head}>
+        <h2>{last ? 'Over ' + last.over : 'Ball-by-ball'}</h2>
         {voice}
         <label className="filter">
           <SlidersHorizontal size={15} />
@@ -372,19 +482,32 @@ export function Feed({ data, rewind, voice }) {
           </select>
         </label>
       </div>
-      {!rows.length && <p className="empty">No {filter.toLowerCase()} yet this match.</p>}
+      {last && (
+        <div className="end">
+          <b>
+            {active.code} {last.score.runs}/{last.score.wickets}
+          </b>
+          <span>
+            {last.overRuns} {last.overRuns === 1 ? 'run' : 'runs'}
+          </span>
+          {pinned ? (
+            <button onClick={() => choose(null)}>
+              <Radio size={16} />
+              Back to live
+            </button>
+          ) : (
+            <b>{last.inningsEnd ? 'End of innings' : last.overEnd ? 'Over complete' : last.bowler}</b>
+          )}
+        </div>
+      )}
+      {!rows.length && (
+        <p className="empty">
+          {last ? 'No ' + filter.toLowerCase() + ' in this over.' : 'Waiting for the first delivery.'}
+        </p>
+      )}
       <ol className="feed">
-        {rows.slice(0, count).map((b) => (
+        {rows.map((b) => (
           <li key={b.seq}>
-            {(b.overEnd || b.inningsEnd) && (
-              <div className="end">
-                <b>{b.inningsEnd ? 'End of innings' : 'End of over ' + b.over}</b>
-                <span>{b.overRuns} runs</span>
-                <b>
-                  {b.team} {b.score.runs}/{b.score.wickets}
-                </b>
-              </div>
-            )}
             <div className="delivery">
               <span className="num">{b.label}</span>
               <Ball value={b.outcome} />
@@ -407,10 +530,8 @@ export function Feed({ data, rewind, voice }) {
           </li>
         ))}
       </ol>
-      {count < rows.length && (
-        <button className="more" onClick={() => show(count + 18)}>
-          Earlier balls <ChevronDown size={16} />
-        </button>
+      {previous.length > 0 && (
+        <OverHistory key={data.state.cycle} overs={previous} selected={pinned?.id} choose={choose} />
       )}
     </div>
   )

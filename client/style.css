@@ -606,7 +606,7 @@ h2 svg {
   height: 22px;
 }
 .feedHead {
-  padding: 20px var(--pad) 5px;
+  padding: 12px var(--pad);
 }
 .feedHead h2 {
   font-size: 19px;
@@ -667,7 +667,7 @@ ol {
   grid-template-columns: 36px 40px minmax(0, 1fr) 40px;
   gap: 15px;
   align-items: center;
-  padding: 21px 0;
+  padding: 12px 0;
   margin: 0 var(--pad);
   border-bottom: 1px solid var(--color-rule);
 }
@@ -701,15 +701,104 @@ ol {
   justify-self: end;
 }
 .end {
-  padding: 13px var(--pad);
+  padding: 0 var(--pad);
+  min-height: 40px;
   font-size: 13px;
   gap: 18px;
   background: var(--layer);
   color: var(--sub);
 }
-.end b:last-child {
+.end > :last-child {
   margin-left: auto;
+}
+.end b {
   color: var(--color-ink);
+}
+.end button {
+  color: var(--color-accent);
+  min-height: 40px;
+  gap: 6px;
+}
+.feed li:last-child .delivery {
+  border-bottom: none;
+}
+.overHistory {
+  border-top: 1px solid var(--color-rule);
+  padding: 8px 0 16px;
+}
+.historyHead,
+.overCaption,
+.overBalls {
+  display: flex;
+  align-items: center;
+}
+.historyHead {
+  min-height: 40px;
+  margin: 0 var(--pad) 4px;
+}
+.historyHead h3 {
+  margin-right: auto;
+  font-size: 15px;
+}
+.historyHead button.icon:disabled {
+  background: transparent;
+  opacity: .45;
+}
+.historyTrack {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 4px var(--pad);
+  scroll-padding-inline: var(--pad);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.historyTrack::-webkit-scrollbar {
+  display: none;
+}
+.historyTrack button {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 196px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: var(--layer);
+  scroll-snap-align: start;
+}
+.historyTrack button:hover {
+  border-color: var(--strong-line);
+}
+.historyTrack button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+}
+.historyTrack button[aria-pressed='true'] .overCaption b {
+  color: var(--color-accent);
+}
+.overCaption {
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.overCaption b {
+  color: var(--color-ink);
+  font-size: 13px;
+}
+.overBalls {
+  gap: 5px;
+}
+.overBalls .ball {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .historyTrack {
+    scroll-behavior: smooth;
+  }
 }
 .more {
   display: flex;
@@ -1634,7 +1723,7 @@ footer {
     height: 18px;
   }
   .feedHead {
-    padding: 13px var(--pad) 3px;
+    padding: 8px var(--pad);
   }
   .feedHead h2,
   h2 {
