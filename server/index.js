@@ -299,7 +299,8 @@ export async function start(env = process.env) {
     if (!question || question.length > 240)
       return fail(res, 400, 'Ask a question in 240 characters or less.')
     const s = state()
-    res.json({ answer: await answer(model, s, db.after(s.seq - 1, 1)[0], question), seq: s.seq })
+    const balls = db.matchBalls(s)
+    res.json({ answer: await answer(model, s, balls.at(-1), question, balls), seq: s.seq })
   })
   routes.post('/push', limiter('push', 30, 60000), (req, res) => {
     const { endpoint, keys: clientKeys, remove } = req.body

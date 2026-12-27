@@ -43,6 +43,22 @@ export function store(path, interval) {
     all('SELECT json FROM balls WHERE seq>? ORDER BY seq LIMIT ?', seq, limit).map((x) =>
       JSON.parse(x.json),
     )
+  // Walk the primary key backwards only as far as the current match. Extras can
+  // make an innings longer than 120 records, so a fixed UI window is insufficient.
+  function matchBalls({ cycle, seq }) {
+    const balls = []
+    while (seq > 0) {
+      const rows = all('SELECT seq,json FROM balls WHERE seq<=? ORDER BY seq DESC LIMIT 128', seq)
+      if (!rows.length) break
+      for (const row of rows) {
+        const ball = JSON.parse(row.json)
+        if (ball.cycle !== cycle) return balls.reverse()
+        balls.push(ball)
+        seq = row.seq - 1
+      }
+    }
+    return balls.reverse()
+  }
   const board = () =>
     all(`SELECT users.id,users.name,coalesce(sum(points),0) points,
     count(points) played,sum(CASE WHEN points=10 THEN 1 ELSE 0 END) correct
@@ -155,5 +171,5 @@ export function store(path, interval) {
       if (!result.changes) return 'You already predicted this over.'
     })
   }
-  return { db, transaction, run, get, all, state, after, tick, board, predict }
+  return { db, transaction, run, get, all, state, after, matchBalls, tick, board, predict }
 }
