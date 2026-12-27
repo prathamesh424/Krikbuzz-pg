@@ -141,7 +141,7 @@ function matchesPushKey(subscription, key) {
 
 export function Alerts({ close, publicKey }) {
   const [active, activate] = useState(false),
-    [busy, wait] = useState(true),
+    [busy, wait] = useState('checking'),
     [error, fail] = useState('')
   const worker = useRef(null)
   const supported =
@@ -150,7 +150,7 @@ export function Alerts({ close, publicKey }) {
   useEffect(() => {
     if (!supported || !publicKey) return
     let cancelled = false
-    wait(true)
+    wait('checking')
     fail('')
     const timer = setTimeout(() => {
       if (!cancelled)
@@ -178,7 +178,7 @@ export function Alerts({ close, publicKey }) {
         }
       } finally {
         clearTimeout(timer)
-        if (!cancelled) wait(false)
+        if (!cancelled) wait('')
       }
     }
 
@@ -191,8 +191,9 @@ export function Alerts({ close, publicKey }) {
 
   async function toggle() {
     if (!worker.current || busy) return
-    wait(true)
+    wait(active ? 'disabling' : 'enabling')
     fail('')
+    let subTimer
     try {
       const { pushManager } = worker.current
       if (!active && (await Notification.requestPermission()) !== 'granted') {
@@ -216,12 +217,24 @@ export function Alerts({ close, publicKey }) {
       if (!sub) {
         const key = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/'))
         try {
-          sub = await pushManager.subscribe({
+          const request = pushManager.subscribe({
             userVisibleOnly: true,
             applicationServerKey: Uint8Array.from(key, (char) => char.charCodeAt(0)),
           })
+          // Prevent a stalled browser push service (e.g., blocked FCM) from hanging the button forever.
+          request.catch(() => {})
+          sub = await Promise.race([
+            request,
+            new Promise((_, reject) => {
+              subTimer = setTimeout(() => reject(new Error('PUSH_TIMEOUT')), 12000)
+            }),
+          ])
         } catch (err) {
-          if (err.name === 'NotAllowedError') {
+          if (err.message === 'PUSH_TIMEOUT') {
+            fail(
+              'Your browser’s push service took too long to respond. Check your connection or try another browser.',
+            )
+          } else if (err.name === 'NotAllowedError') {
             fail('Allow notifications for this site and use a regular browser window, then try again.')
           } else if (await navigator.brave?.isBrave?.().catch(() => false)) {
             fail(
@@ -238,7 +251,8 @@ export function Alerts({ close, publicKey }) {
     } catch {
       fail('Could not update wicket alerts. Please try again.')
     } finally {
-      wait(false)
+      clearTimeout(subTimer)
+      wait('')
     }
   }
 
@@ -253,11 +267,19 @@ export function Alerts({ close, publicKey }) {
             {error && <p role="alert">{error}</p>}
             <button
               className="primary"
-              disabled={busy || !publicKey || !worker.current}
+              disabled={!!busy || !publicKey || !worker.current}
               onClick={toggle}
             >
               <Bell size={16} />
-              {busy || !publicKey ? 'Checking…' : active ? 'Turn off alerts' : 'Enable wicket alerts'}
+              {!publicKey || busy === 'checking'
+                ? 'Checking…'
+                : busy === 'enabling'
+                  ? 'Enabling…'
+                  : busy === 'disabling'
+                    ? 'Turning off…'
+                    : active
+                      ? 'Turn off alerts'
+                      : 'Enable wicket alerts'}
             </button>
           </>
         )}

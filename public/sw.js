@@ -1,4 +1,4 @@
-const cacheName = 'krikbuzz-3'
+const cacheName = 'krikbuzz-4'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
@@ -27,7 +27,12 @@ self.addEventListener('install', (event) =>
 )
 self.addEventListener('activate', (event) =>
   event.waitUntil(
-    Promise.all([caches.delete('krikbuzz-1'), caches.delete('krikbuzz-2'), self.clients.claim()]),
+    Promise.all([
+      caches.delete('krikbuzz-1'),
+      caches.delete('krikbuzz-2'),
+      caches.delete('krikbuzz-3'),
+      self.clients.claim(),
+    ]),
   ),
 )
 self.addEventListener('fetch', (event) => {
@@ -49,8 +54,17 @@ self.addEventListener('fetch', (event) => {
   )
 })
 self.addEventListener('push', (e) => {
-  const { title, body } = e.data.json()
-  e.waitUntil(self.registration.showNotification(title, { body, icon: '/mark.svg', tag: 'wicket' }))
+  let data
+  try {
+    data = e.data?.json()
+  } catch {
+    data = { title: 'Krikbuzz Live', body: e.data?.text() || 'A wicket just fell.' }
+  }
+  const title = data?.title || 'Krikbuzz Live'
+  const body = data?.body || 'A wicket just fell.'
+  e.waitUntil(
+    self.registration.showNotification(title, { body, icon: '/icon-192.png', tag: 'wicket' }),
+  )
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
