@@ -6,7 +6,7 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './style.css'
 import { useLive } from './live'
-import { Score, Tabs, Feed, Scorecard, tabs } from './match'
+import { Score, Tabs, Feed, Scorecard, tabs, useMatchVoice } from './match'
 import { Predict, Board, Conversation, Account, Alerts } from './fans'
 import { predictionWindow } from '../server/cricket'
 import { Pulse, Replay } from './rewind'
@@ -37,6 +37,7 @@ function App() {
     predict = tab === 'predict',
     live = status === 'Live'
   const props = { data, refresh, live, open }
+  const voice = useMatchVoice(data, live)
   const panel = data && <Predict key={JSON.stringify(predictionWindow(data.state))} {...props} />
   return (
     <>
@@ -103,6 +104,7 @@ function App() {
             <Score s={data.state} last={data.balls.at(-1)} status={status} />
             <div className="columns">
               <div className="mainColumn">
+                {voice.on && (ranking || predict || active !== 'commentary') && voice.control}
                 {ranking ? (
                   <Board data={data} full />
                 ) : predict ? (
@@ -118,7 +120,7 @@ function App() {
                   <section className="panel views">
                     <Tabs tab={active} />
                     {active === 'commentary' ? (
-                      <Feed data={data} rewind={rewind} audioEnabled={live && !snapshot} />
+                      <Feed data={data} rewind={rewind} voice={voice.control} />
                     ) : active === 'scorecard' ? (
                       <Scorecard data={data} key={data.state.cycle} />
                     ) : (

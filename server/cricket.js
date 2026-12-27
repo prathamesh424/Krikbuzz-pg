@@ -158,6 +158,8 @@ export function deliver(s, outcome = draws[Math.floor(Math.random() * draws.leng
     overEnd,
     overRuns: c.overRuns,
     inningsEnd: c.ended,
+    // Replay can cross into the next match before the client sees a state snapshot.
+    ...(s.result ? { result: s.result } : {}),
     score: {
       runs: c.runs,
       wickets: c.wickets,

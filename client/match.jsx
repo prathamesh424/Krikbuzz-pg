@@ -249,61 +249,100 @@ const labels = {
   Nb: 'No-ball',
 }
 // Keep the spoken call short enough for the simulator's 2.5 second cadence.
-function Listen({ ball, enabled }) {
+function deliveryCall(item) {
+  const surname = item.batter.split(' ').at(-1)
+  if (item.wicket) return 'Wicket! ' + surname + ' is out.'
+  if (!item.legal) return labels[item.outcome] + '.'
+  return surname + ', ' + labels[item.outcome].toLowerCase() + '.'
+}
+
+// The match owns playback. Tabs only render the control.
+export function useMatchVoice(data, live) {
   const [on, toggle] = useState(false)
   const [error, fail] = useState(false)
-  const last = useRef(null)
+  const session = useRef(null)
   const synth = window.speechSynthesis
-  function say(item) {
-    if (!item || last.current === item.seq) return
-    last.current = item.seq
-    const surname = item.batter.split(' ').at(-1)
-    const call = item.wicket
-      ? 'Wicket! ' + surname + ' is out.'
-      : !item.legal
-        ? labels[item.outcome]
-        : surname + ', ' + labels[item.outcome].toLowerCase() + '.'
-    const speech = new SpeechSynthesisUtterance(call)
+
+  function stop() {
+    session.current = null
+    toggle(false)
+    synth.cancel()
+  }
+
+  function update() {
+    const current = session.current
+    if (!current || current.finishing || !data) return
+    const { state, balls } = data
+    const ball = balls.at(-1)
+    const final = balls.find((b) => b.cycle === current.cycle && b.result)
+    const result = final?.result || (state.cycle === current.cycle && state.result)
+    if (!result && state.cycle !== current.cycle) return stop()
+    if (!result && (!live || !ball || ball.cycle !== current.cycle || ball.seq <= current.seq)) return
+    const item = result ? final : ball
+    const call = item && item.seq > current.seq ? deliveryCall(item) : ''
+    if (item) current.seq = item.seq
+    current.finishing = Boolean(result)
+    const margin =
+      result && result.replace(/\b1 (runs|wickets)\b/, (_, unit) => '1 ' + unit.slice(0, -1))
+    const speech = new SpeechSynthesisUtterance(result ? (call + ' ' + margin + '.').trim() : call)
     speech.lang = 'en-IN'
     speech.rate = 1.12
+    function finish() {
+      if (session.current !== current) return
+      session.current = null
+      toggle(false)
+    }
+    if (result) speech.onend = finish
     speech.onerror = (e) => {
-      if (!['canceled', 'interrupted'].includes(e.error)) {
-        fail(true)
-        toggle(false)
-      }
+      if (session.current !== current) return
+      if (!['canceled', 'interrupted'].includes(e.error)) fail(true)
+      if (result) finish()
     }
     if (synth.pending) synth.cancel()
     synth.speak(speech)
   }
+
   useEffect(() => {
-    if (on && enabled) say(ball)
-  }, [ball?.seq, on, enabled])
-  useEffect(() => {
-    if (on) return () => synth.cancel()
-  }, [on, enabled])
-  if (!synth || !window.SpeechSynthesisUtterance) return null
-  return (
+    update()
+  }, [data?.balls.at(-1)?.seq, data?.state.cycle, data?.state.result, live])
+  useEffect(
+    () => () => {
+      if (session.current) {
+        session.current = null
+        synth.cancel()
+      }
+    },
+    [],
+  )
+  if (!synth || !window.SpeechSynthesisUtterance) return { on: false, control: null }
+  const control = (
     <button
       className="listen"
-      disabled={!enabled}
+      disabled={!on && (!live || !data || Boolean(data.state.result))}
       aria-label="Listen to live deliveries"
       aria-pressed={on}
-      title={error ? 'Speech unavailable. Check your browser voice settings.' : 'Read every ball aloud'}
+      title={
+        error
+          ? 'Speech unavailable. Check your browser voice settings.'
+          : on
+            ? 'Stop listening'
+            : 'Read every ball aloud'
+      }
       onClick={() => {
         fail(false)
-        if (!on) {
-          last.current = null
-          say(ball)
-        }
-        toggle(!on)
+        if (on) return stop()
+        session.current = { cycle: data.state.cycle, seq: -1, finishing: false }
+        toggle(true)
+        update()
       }}
     >
       {on ? <Volume2 size={16} /> : <Headphones size={16} />}
-      {on ? 'Listening' : error ? 'No voice' : 'Listen'}
+      {error ? 'No voice' : on ? 'Listening' : 'Listen'}
     </button>
   )
+  return { on, control }
 }
-export function Feed({ data, rewind, audioEnabled }) {
+export function Feed({ data, rewind, voice }) {
   const [filter, setFilter] = useState('All balls'),
     [count, show] = useState(15)
   const rows = data.balls
@@ -317,7 +356,7 @@ export function Feed({ data, rewind, audioEnabled }) {
     <div>
       <div className="feedHead">
         <h2>Ball-by-ball</h2>
-        <Listen ball={data.balls.at(-1)} enabled={audioEnabled} />
+        {voice}
         <label className="filter">
           <SlidersHorizontal size={15} />
           {filter}
