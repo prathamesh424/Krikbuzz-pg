@@ -65,7 +65,8 @@ export async function hub(server, db, redisUrl) {
     } catch {
       return socket.destroy()
     }
-    const since = Number(url.searchParams.get('since') ?? db.state().seq)
+    const rawSince = url.searchParams.get('since')
+    const since = rawSince === null || rawSince === '' ? db.state().seq : Number(rawSince)
     if (
       url.pathname !== '/ws' ||
       url.searchParams.get('matchId') !== 'demo' ||

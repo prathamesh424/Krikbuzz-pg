@@ -80,11 +80,42 @@ test('Off-topic scores and uncertain moderation stay out of the live feed', asyn
   const model = { choose: async () => '' }
   const s = initial()
   const b = deliver(s, 'W')
-  for (const q of ['What is the score in hockey?', 'Who is the top scorer in Brazil?', 'What is the credit score?'])
+  for (const q of [
+    'What is the score in hockey?',
+    'Who is the top scorer in Brazil?',
+    'What is the credit score?',
+  ])
     assert.equal(await answer(model, s, b, q), refusal)
   assert.match(await answer(model, s, b, 'Who is the best bowler for Australia?'), /Hazlewood/)
   assert.equal(await moderate(model, 'An unclassified message'), null)
   assert.equal(await moderate(model, 'you i.d.i.o.t'), false)
   assert.equal(await moderate(model, 'hello'), true)
   assert.equal(await moderate({ choose: async () => 'NEGATIVE' }, 'a hostile comment'), false)
+})
+
+test('Ask handles current bowler, bowler stats, innings-1 bowling wickets, extras and pluralization', async () => {
+  const model = { choose: async () => 'A' }
+  const s = initial()
+  deliver(s, 4)
+  deliver(s, 6)
+  deliver(s, 'Wd')
+  const last = deliver(s, 'W')
+  assert.equal(await answer(model, s, last, 'How many fours and sixes?'), '1 four and 1 six.')
+  assert.match(
+    await answer(model, s, last, 'Who is bowling right now?'),
+    /Hazlewood is bowling now with 1-11 in 0\.3 overs\./,
+  )
+  assert.match(
+    await answer(model, s, last, 'How many wickets did Australia take?'),
+    /Australia have taken 1 wicket\./,
+  )
+  assert.match(await answer(model, s, last, 'How many extras?'), /India have 1 extra\./)
+  assert.match(
+    await answer(model, s, last, 'What is Hazlewood economy?'),
+    /Josh Hazlewood has 1 wicket for 11 runs in 0\.3 overs/,
+  )
+  assert.equal(await answer(model, s, last, 'Who is ahead?'), refusal)
+  const c1 = await comment(model, { ...last, seq: 1 })
+  const c2 = await comment(model, { ...last, seq: 4 })
+  assert.notEqual(c1, c2)
 })

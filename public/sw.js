@@ -1,4 +1,4 @@
-const cacheName = 'krikbuzz-2'
+const cacheName = 'krikbuzz-3'
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
@@ -6,7 +6,15 @@ self.addEventListener('install', (event) =>
       const page = await fetch('/', { cache: 'no-store' })
       const html = await page.clone().text()
       const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
-      await cache.addAll([...files, '/rivals.webp', '/seam.webp', '/manifest.webmanifest', '/mark.svg'])
+      await cache.addAll([
+        ...files,
+        '/rivals.webp',
+        '/seam.webp',
+        '/manifest.webmanifest',
+        '/mark.svg',
+        '/icon-192.png',
+        '/icon-512.png',
+      ])
       for (const css of files.filter((f) => f.endsWith('.css'))) {
         const text = await (await cache.match(css)).text()
         const fonts = [...text.matchAll(/url\(["']?(\/assets\/[^)"']+)/g)].map((m) => m[1])
@@ -18,7 +26,9 @@ self.addEventListener('install', (event) =>
   ),
 )
 self.addEventListener('activate', (event) =>
-  event.waitUntil(Promise.all([caches.delete('krikbuzz-1'), self.clients.claim()])),
+  event.waitUntil(
+    Promise.all([caches.delete('krikbuzz-1'), caches.delete('krikbuzz-2'), self.clients.claim()]),
+  ),
 )
 self.addEventListener('fetch', (event) => {
   const req = event.request,

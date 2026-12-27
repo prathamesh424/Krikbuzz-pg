@@ -38,23 +38,27 @@ export async function start(env = process.env) {
     promise.catch((e) => console.warn(e.message)).finally(() => tasks.delete(promise))
   }
   async function push(ball) {
-    for (const { endpoint, json } of all('SELECT * FROM push')) {
-      try {
-        await webpush.sendNotification(
-          JSON.parse(json),
-          JSON.stringify({
-            title: 'Wicket! ' + ball.team + ' ' + ball.score.runs + '/' + ball.score.wickets,
-            body: ball.commentary,
-          }),
-          {
-            TTL: 60,
-            timeout: 4500,
-            vapidDetails: { subject: env.VAPID_SUBJECT || 'mailto:demo@example.com', ...keys },
-          },
-        )
-      } catch (e) {
-        if ([404, 410].includes(e.statusCode)) run('DELETE FROM push WHERE endpoint=?', endpoint)
-      }
+    const subs = all('SELECT * FROM push')
+    if (!subs.length) return
+    const payload = JSON.stringify({
+      title: 'Wicket! ' + ball.team + ' ' + ball.score.runs + '/' + ball.score.wickets,
+      body: ball.commentary,
+    })
+    const vapidDetails = { subject: env.VAPID_SUBJECT || 'mailto:demo@example.com', ...keys }
+    for (let i = 0; i < subs.length; i += 16) {
+      await Promise.allSettled(
+        subs.slice(i, i + 16).map(async ({ endpoint, json }) => {
+          try {
+            await webpush.sendNotification(JSON.parse(json), payload, {
+              TTL: 60,
+              timeout: 4500,
+              vapidDetails,
+            })
+          } catch (e) {
+            if ([404, 410].includes(e.statusCode)) run('DELETE FROM push WHERE endpoint=?', endpoint)
+          }
+        }),
+      )
     }
   }
   const pending = new Set()
