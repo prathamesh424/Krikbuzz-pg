@@ -48,8 +48,55 @@ try {
     await page.setViewportSize({ width, height: 850 })
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), 'overflow at ' + width)
   }
+  const pushRequests = []
+  await page.route('**/api/matches/demo/push', async (route) => {
+    pushRequests.push(route.request().postDataJSON())
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'brave', { value: { isBrave: async () => true } })
+    Notification.requestPermission = async () => 'granted'
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/'
+    let attempts = 0
+    let subscription
+    function makeSubscription(id, applicationServerKey) {
+      return {
+        endpoint: endpoint + id,
+        options: { applicationServerKey },
+        toJSON() {
+          return { endpoint: this.endpoint, keys: { auth: 'test', p256dh: 'test' } }
+        },
+        async unsubscribe() {
+          subscription = null
+          return true
+        },
+      }
+    }
+    subscription = makeSubscription('old', new Uint8Array([1, 2]).buffer)
+    PushManager.prototype.getSubscription = async () => subscription
+    PushManager.prototype.subscribe = async ({ applicationServerKey }) => {
+      if (++attempts === 1)
+        throw new DOMException('Registration failed - push service error', 'AbortError')
+      if (subscription) throw new Error('Stale subscription was not cleared')
+      return (subscription = makeSubscription('new', applicationServerKey.buffer))
+    }
+  })
+  await page.setViewportSize({ width: 320, height: 640 })
   await button('Wicket alerts').click()
-  await page.getByRole('dialog').waitFor()
+  const enableAlerts = button('Enable wicket alerts')
+  await enableAlerts.click()
+  await page.getByRole('alert').filter({ hasText: 'Use Google services for push messaging' }).waitFor()
+  const dialog = page.getByRole('dialog')
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await enableAlerts.click()
+  await button('Turn off alerts').waitFor()
+  assert.ok(pushRequests.some((r) => r.endpoint.endsWith('/old') && r.remove))
+  assert.ok(pushRequests.some((r) => r.endpoint.endsWith('/new') && !r.remove))
+  await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith('/push') && res.request().postDataJSON().remove),
+    button('Turn off alerts').click(),
+  ])
+  await enableAlerts.waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.evaluate(() =>
@@ -76,7 +123,7 @@ try {
   await button('Log in').waitFor()
   assert.deepEqual(errors, [])
   console.log(
-    'Passed signup, prediction, chat, Q&A, scorecard, keyboard, offline reload, reconnect, logout and five viewport widths.',
+    'Passed signup, prediction, chat, Q&A, scorecard, keyboard, wicket alert retry, offline reload, reconnect, logout and five viewport widths.',
   )
 } finally {
   await browser?.close()

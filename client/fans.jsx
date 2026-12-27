@@ -128,55 +128,135 @@ export function Account({ mode, open, user, refresh }) {
     </Modal>
   )
 }
+function matchesPushKey(subscription, key) {
+  const bytes = new Uint8Array(subscription?.options?.applicationServerKey ?? [])
+  const encoded = btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+  return encoded.replace(/=+$/, '') === key
+}
+
 export function Alerts({ close, publicKey }) {
   const [active, activate] = useState(false),
     [busy, wait] = useState(true),
     [error, fail] = useState('')
+  const worker = useRef(null)
+  const supported =
+    window.isSecureContext && !!window.PushManager && !!navigator.serviceWorker && !!window.Notification
+
   useEffect(() => {
-    if (!publicKey || !window.PushManager || !navigator.serviceWorker || !window.Notification) {
-      fail('Push alerts need a supported browser on HTTPS or localhost.')
-      return
-    }
-    navigator.serviceWorker.ready
-      .then((reg) => reg.pushManager.getSubscription())
-      .then((s) => {
-        activate(!!s)
-        wait(false)
-      })
-      .catch(() => fail('Push notifications are unavailable.'))
-  }, [])
-  async function toggle() {
+    if (!supported || !publicKey) return
+    let cancelled = false
     wait(true)
+    fail('')
+    const timer = setTimeout(() => {
+      if (!cancelled)
+        fail('Notification setup is taking longer than expected. Reload the page if it stays here.')
+    }, 8000)
+
+    async function check() {
+      try {
+        const registration = await navigator.serviceWorker.ready
+        if (cancelled) return
+        worker.current = registration
+        clearTimeout(timer)
+        const sub = await registration.pushManager.getSubscription()
+        const enabled = matchesPushKey(sub, publicKey) && Notification.permission === 'granted'
+        // Refresh the server record in case the browser subscribed before a redeploy.
+        if (enabled) await api('/push', sub.toJSON())
+        if (!cancelled) {
+          activate(enabled)
+          fail('')
+        }
+      } catch {
+        if (!cancelled) {
+          activate(false)
+          fail('Could not check your wicket alerts. Try enabling them again.')
+        }
+      } finally {
+        clearTimeout(timer)
+        if (!cancelled) wait(false)
+      }
+    }
+
+    check()
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [publicKey, supported])
+
+  async function toggle() {
+    if (!worker.current || busy) return
+    wait(true)
+    fail('')
     try {
-      if (!active && (await Notification.requestPermission()) !== 'granted')
-        throw Error('Allow notifications in site settings to enable wicket alerts.')
-      const { pushManager } = await navigator.serviceWorker.ready
-      const sub = active
-        ? await pushManager.getSubscription()
-        : await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
-      await api('/push', { ...sub.toJSON(), remove: active })
-      if (active) await sub.unsubscribe()
-      activate(!active)
-    } catch (e) {
-      fail(e.message)
+      const { pushManager } = worker.current
+      if (!active && (await Notification.requestPermission()) !== 'granted') {
+        fail('Allow notifications for this site in your browser, then try again.')
+        return
+      }
+
+      let sub = await pushManager.getSubscription()
+      if (sub && (active || !matchesPushKey(sub, publicKey))) {
+        await sub.unsubscribe()
+        // The browser subscription is already off, even if the server is temporarily unavailable.
+        void api('/push', { endpoint: sub.endpoint, remove: true }).catch(() => {})
+        sub = null
+      }
+
+      if (active) {
+        activate(false)
+        return
+      }
+
+      if (!sub) {
+        const key = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/'))
+        try {
+          sub = await pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: Uint8Array.from(key, (char) => char.charCodeAt(0)),
+          })
+        } catch (err) {
+          if (err.name === 'NotAllowedError') {
+            fail('Allow notifications for this site and use a regular browser window, then try again.')
+          } else if (await navigator.brave?.isBrave?.().catch(() => false)) {
+            fail(
+              'In Brave, open Settings → Privacy and security, turn on “Use Google services for push messaging,” then relaunch Brave and try again.',
+            )
+          } else {
+            fail('Your browser could not reach its push service. Try again in a regular browser window.')
+          }
+          return
+        }
+      }
+      await api('/push', sub.toJSON())
+      activate(true)
+    } catch {
+      fail('Could not update wicket alerts. Please try again.')
     } finally {
       wait(false)
     }
   }
+
   return (
     <Modal title="Wicket alerts" close={close}>
       <div className="stack">
-        <p>
-          Get a notification for every wicket in the looping India vs Australia demo, even when this tab
-          is closed.
-        </p>
-        {error ? (
-          <p role="alert">{error}</p>
+        <p>Get a notification when a wicket falls, even when this tab is closed.</p>
+        {!supported ? (
+          <p role="alert">Use a browser that supports push notifications in a secure window.</p>
         ) : (
-          <button className="primary" disabled={busy} onClick={toggle}>
-            <Bell size={16} />
-            {busy ? 'Checking…' : active ? 'Turn off alerts' : 'Enable wicket alerts'}
-          </button>
+          <>
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="primary"
+              disabled={busy || !publicKey || !worker.current}
+              onClick={toggle}
+            >
+              <Bell size={16} />
+              {busy || !publicKey ? 'Checking…' : active ? 'Turn off alerts' : 'Enable wicket alerts'}
+            </button>
+          </>
         )}
       </div>
     </Modal>
