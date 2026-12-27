@@ -379,7 +379,14 @@ function OverHistory({ overs, selected, choose }) {
   }, [overs[0]?.id, overs.length])
   function move(direction) {
     const strip = track.current
-    strip.scrollBy({ left: direction * strip.clientWidth * 0.85 })
+    // Align arrow clicks to a card without browser re-snapping on every new over.
+    const start = strip.firstElementChild.offsetLeft
+    const offsets = Array.from(strip.children, (card) => card.offsetLeft - start)
+    const target =
+      direction > 0
+        ? (offsets.find((x) => x > strip.scrollLeft + 1) ?? strip.scrollWidth)
+        : (offsets.reverse().find((x) => x < strip.scrollLeft - 1) ?? 0)
+    strip.scrollTo({ left: target })
   }
   return (
     <section className="overHistory" aria-label="Previous overs">

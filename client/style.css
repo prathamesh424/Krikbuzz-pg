@@ -754,7 +754,6 @@ ol {
   overscroll-behavior-inline: contain;
   padding: 4px var(--pad);
   scroll-padding-inline: var(--pad);
-  scroll-snap-type: x proximity;
   scrollbar-width: none;
 }
 .historyTrack::-webkit-scrollbar {
@@ -769,7 +768,6 @@ ol {
   border: 1px solid var(--color-rule);
   border-radius: 12px;
   background: var(--layer);
-  scroll-snap-align: start;
 }
 .historyTrack button:hover {
   border-color: var(--strong-line);

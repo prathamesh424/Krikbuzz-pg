@@ -60,6 +60,7 @@ try {
   // Check a real over boundary with animations enabled. Only the oldest
   // delivery should leave the DOM, including when the new ball is a wide.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await history.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }))
   const waitForBall = (seq) =>
     page.waitForFunction((n) => JSON.parse(localStorage['last-match-v1']).state.seq === n, seq)
   let ball = liveBall
@@ -73,6 +74,7 @@ try {
   const first = app.tick(true)
   await waitForBall(first.seq)
   assert.equal(first.over, ball.over + 1)
+  assert.equal(await history.evaluate((el) => el.scrollLeft), 0)
   assert.equal(await feed.locator('li').count(), 6)
   assert.ok(
     await feed.evaluate((list) =>
